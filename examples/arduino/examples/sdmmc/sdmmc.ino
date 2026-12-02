@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <FS.h>
 #include <SD_MMC.h>
+#include <board_pins.h>
 
 static const char *get_card_type_name(uint8_t card_type)
 {

@@ -10,6 +10,10 @@
       "v6.1"
     ]
   },
+  "arduino": {
+    "core": "3.3.11",
+    "fqbn": "esp32:esp32:esp32p4:FlashSize=32M,PSRAM=enabled,PartitionScheme=app13M_data7M_32MB"
+  },
   "factory_firmware": {
     "esp_idf": "v6.1"
   },

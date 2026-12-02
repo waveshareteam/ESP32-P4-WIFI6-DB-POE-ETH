@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <Wire.h>
+#include <board_pins.h>
 
 void scan_i2c_bus()
 {
@@ -22,7 +23,7 @@ void scan_i2c_bus()
 void setup()
 {
     Serial.begin(115200);
-    Wire1.begin(SDA, SCL, 100000);
+    Wire1.begin(BOARD_I2C_SDA, BOARD_I2C_SCL, 100000);
 }
 
 void loop()

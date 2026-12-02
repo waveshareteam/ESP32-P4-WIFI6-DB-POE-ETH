@@ -60,7 +60,7 @@ static bool ensure_board_i2c()
         return true;
     }
 
-    if (!Wire1.begin(SDA, SCL, BOARD_I2C_FREQUENCY_HZ)) {
+    if (!Wire1.begin(BOARD_I2C_SDA, BOARD_I2C_SCL, BOARD_I2C_FREQUENCY_HZ)) {
         Serial.println("LCD: Wire1.begin() failed");
         return false;
     }

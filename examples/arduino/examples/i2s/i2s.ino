@@ -7,6 +7,7 @@
 #include <Arduino.h>
 #include <ESP_I2S.h>
 #include <Wire.h>
+#include <board_pins.h>
 
 #include "ES8311.h"
 
@@ -38,7 +39,7 @@ void setup()
     delay(500);
     Serial.println("Starting ES8311 I2S loopback");
 
-    if (!Wire1.begin(SDA, SCL, i2c_frequency_hz)) {
+    if (!Wire1.begin(BOARD_I2C_SDA, BOARD_I2C_SCL, i2c_frequency_hz)) {
         Serial.println("Failed to initialize I2C");
         return;
     }
