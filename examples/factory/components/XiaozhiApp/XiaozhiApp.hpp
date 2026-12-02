@@ -242,10 +242,6 @@ private:
     lv_image_dsc_t _photo_dsc = {};
     int64_t _photo_expire_us = 0;
 
-    bool _boot_button_configured = false;
-    TickType_t _last_boot_press_tick = 0;
-    ControlEvent _boot_action_event = {};
-
     void createUi();
     void destroyUi();
     void refreshUi();
@@ -298,8 +294,6 @@ private:
     void inputAudio();
     void encodeAudio();
     void playAudio();
-    void initBootButton();
-    void deinitBootButton();
 
     static const char *stateText(State state);
     static bool tickReached(TickType_t now, TickType_t target);
@@ -315,7 +309,6 @@ private:
     );
     static void uiTimerCallback(lv_timer_t *timer);
     static void uiActionCallback(void *context);
-    static void bootButtonIsrHandler(void *arg);
 };
 
 } // namespace esp_brookesia::apps

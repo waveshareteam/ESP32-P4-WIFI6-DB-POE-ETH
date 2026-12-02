@@ -34,7 +34,6 @@ idf_component_register(
         cjson
         efuse
         esp_app_format
-        esp_driver_gpio
         esp_http_client
         esp_hw_support
         esp_new_jpeg
@@ -53,14 +52,15 @@ idf_component_register(
 
 set_source_files_properties(${SRCS_CPP} PROPERTIES COMPILE_FLAGS "-Wno-missing-field-initializers")
 
-# mcp-c-sdk 2.0.1 (latest 2.0.1~1 included) bounds its strncpy() calls to
-# sizeof(dst) - 1 on purpose, which GCC still reports as -Wstringop-truncation.
-# Its target may be created after this component, so apply the option once the
-# whole project has been configured.
-if(TARGET __idf_espressif__mcp-c-sdk AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
-    target_compile_options(__idf_espressif__mcp-c-sdk PRIVATE
-        -Wno-error=stringop-truncation
-    )
+# Copy the Xiaozhi UI font into the SPIFFS image source directory.
+idf_component_get_property(xiaozhi_fonts_dir 78__xiaozhi-fonts COMPONENT_DIR)
+set(xiaozhi_font_src "${xiaozhi_fonts_dir}/cbin/font_puhui_common_30_4.bin")
+set(xiaozhi_font_dst "${CMAKE_CURRENT_LIST_DIR}/../../spiffs/xiaozhi/font.bin")
+
+if(xiaozhi_fonts_dir AND EXISTS "${xiaozhi_font_src}")
+    file(COPY_FILE "${xiaozhi_font_src}" "${xiaozhi_font_dst}" ONLY_IF_DIFFERENT)
+else()
+    message(STATUS "xiaozhi-fonts common font not found; skipping SPIFFS font copy")
 endif()
 
 # esp_xiaozhi leaves the WebSocket task at the client's 4 KB default, which MCP

@@ -9,6 +9,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
+#include "esp_timer.h"
 
 #include "esp_brookesia.hpp"
 #ifdef ESP_UTILS_LOG_TAG
@@ -311,20 +312,59 @@ void refresh_boot_loading(BootLoadingUi &loading, const char *status, int progre
 
 /*
  * Quadratic easing compensates for the eye's non-linear response to
- * brightness, keeping the ramp visually even.
+ * brightness, keeping the ramp visually even. An esp_timer drives the ramp, so
+ * the caller returns at once and startup continues while the backlight fades in.
  */
-void fade_in_backlight(int target_percent)
+namespace {
+
+struct BacklightFade {
+    esp_timer_handle_t timer = nullptr;
+    uint32_t step = 0;
+    int target_percent = 0;
+};
+
+BacklightFade s_fade;
+
+void on_backlight_fade_timer(void *)
 {
-    const uint32_t steps = BOOT_BACKLIGHT_FADE_MS / BOOT_BACKLIGHT_FADE_STEP_MS;
-    for (uint32_t step = 1; step < steps; ++step) {
-        const int percent = static_cast<int>(target_percent * step * step / (steps * steps));
-        if (board_display_brightness_set(percent) != ESP_OK) {
-            break;
+    constexpr uint32_t steps = BOOT_BACKLIGHT_FADE_MS / BOOT_BACKLIGHT_FADE_STEP_MS;
+
+    ++s_fade.step;
+    if (s_fade.step < steps) {
+        const int percent = static_cast<int>(s_fade.target_percent * s_fade.step * s_fade.step / (steps * steps));
+        if (board_display_brightness_set(percent) == ESP_OK) {
+            return;
         }
-        vTaskDelay(pdMS_TO_TICKS(BOOT_BACKLIGHT_FADE_STEP_MS));
     }
     // Always end exactly at the target, even if a step above failed.
-    (void)board_display_brightness_set(target_percent);
+    (void)board_display_brightness_set(s_fade.target_percent);
+    (void)esp_timer_stop(s_fade.timer);
+}
+
+} // namespace
+
+void fade_in_backlight(int target_percent)
+{
+    if (s_fade.timer == nullptr) {
+        const esp_timer_create_args_t args = {
+            .callback = on_backlight_fade_timer,
+            .arg = nullptr,
+            .dispatch_method = ESP_TIMER_TASK,
+            .name = "boot_backlight",
+            .skip_unhandled_events = true,
+        };
+        if (esp_timer_create(&args, &s_fade.timer) != ESP_OK) {
+            (void)board_display_brightness_set(target_percent);
+            return;
+        }
+    }
+
+    (void)esp_timer_stop(s_fade.timer);
+    s_fade.step = 0;
+    s_fade.target_percent = target_percent;
+    if (esp_timer_start_periodic(s_fade.timer, BOOT_BACKLIGHT_FADE_STEP_MS * 1000ULL) != ESP_OK) {
+        (void)board_display_brightness_set(target_percent);
+    }
 }
 
 BootLoadingFailureGuard::~BootLoadingFailureGuard()

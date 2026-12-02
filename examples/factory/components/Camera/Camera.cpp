@@ -326,12 +326,19 @@ void Camera::destroyCloseRequestTimer()
 
 bool Camera::requestStopPreview()
 {
-    // Called from LVGL callbacks: the worker needs the same lock while
-    // restoring dummy draw, so never wait here for it to exit.
+    // Called from LVGL callbacks: signal the worker to stop, wait only for any
+    // in-flight dummy_draw_blit to finish, and immediately restore LVGL draw.
     _preview_desired = false;
     _preview_restart_pending = false;
     _close_requested.store(false);
     _preview_running.store(false);
+    {
+        std::lock_guard<std::mutex> lock(_blit_mutex);
+        if (_dummy_enabled && _display) {
+            esp_lv_adapter_set_dummy_draw(_display, false);
+            _dummy_enabled = false;
+        }
+    }
     return true;
 }
 
@@ -711,7 +718,8 @@ esp_err_t Camera::startDummyPreview()
         static_cast<size_t>(_display_info.width) * _display_info.height * _lcd_bytes_per_pixel;
     for (int i = 0; i < _display_info.frame_buffer_num; i++) {
         memset(_lcd_buffers[i], 0, lcd_buffer_size);
-        ret = esp_cache_msync(_lcd_buffers[i], lcd_buffer_size, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
+        ret = esp_cache_msync(_lcd_buffers[i], lcd_buffer_size,
+                              ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
         if (ret != ESP_OK) {
             stopDummyPreview();
             return ret;
@@ -744,14 +752,17 @@ void Camera::stopDummyPreview()
     _touch_indev = nullptr;
     _touch_active = false;
 
-    if (_dummy_enabled && _display) {
-        esp_lv_adapter_set_dummy_draw(_display, false);
-        _dummy_enabled = false;
+    {
+        std::lock_guard<std::mutex> lock(_blit_mutex);
+        if (_dummy_enabled && _display) {
+            esp_lv_adapter_set_dummy_draw(_display, false);
+            _dummy_enabled = false;
+        }
+        _display_panel = nullptr;
+        _display = nullptr;
     }
 
     memset(_lcd_buffers, 0, sizeof(_lcd_buffers));
-    _display_panel = nullptr;
-    _display = nullptr;
     _current_lcd_buffer_index = 0;
 }
 
@@ -865,18 +876,21 @@ esp_err_t Camera::handleFrame()
     srm_config.mode = PPA_TRANS_MODE_BLOCKING;
 
     esp_err_t ret = ppa_do_scale_rotate_mirror(_ppa_srm_handle, &srm_config);
-    if (ret == ESP_OK && _dummy_enabled) {
-        ret = esp_lv_adapter_dummy_draw_blit(
-                  _display,
-                  0,
-                  0,
-                  display_w,
-                  display_h,
-                  _lcd_buffers[lcd_buffer_index],
-                  true
-              );
-        if (ret == ESP_OK) {
-            _current_lcd_buffer_index = lcd_buffer_index;
+    if (ret == ESP_OK) {
+        std::lock_guard<std::mutex> lock(_blit_mutex);
+        if (_preview_running.load() && _dummy_enabled && _display) {
+            ret = esp_lv_adapter_dummy_draw_blit(
+                      _display,
+                      0,
+                      0,
+                      display_w,
+                      display_h,
+                      _lcd_buffers[lcd_buffer_index],
+                      true
+                  );
+            if (ret == ESP_OK) {
+                _current_lcd_buffer_index = lcd_buffer_index;
+            }
         }
     }
 

@@ -166,34 +166,43 @@ esp_mcp_value_t getDeviceInfo(const esp_mcp_property_list_t *)
     std::snprintf(chip_text, sizeof(chip_text), "%s rev%d.%d", CONFIG_IDF_TARGET,
                   chip.revision / 100, chip.revision % 100);
     cJSON_AddStringToObject(root, "chip", chip_text);
-    cJSON_AddStringToObject(root, "firmware_version", esp_app_get_description()->version);
+    const esp_app_desc_t *app = esp_app_get_description();
+    if (app) {
+        cJSON_AddStringToObject(root, "firmware_version", app->version);
+    }
     cJSON_AddStringToObject(root, "idf_version", esp_get_idf_version());
 
     board_display_info_t display = {};
     if (board_display_get_info(&display) == ESP_OK) {
         cJSON *item = cJSON_AddObjectToObject(root, "display");
-        cJSON_AddNumberToObject(item, "width", display.width);
-        cJSON_AddNumberToObject(item, "height", display.height);
+        if (item) {
+            cJSON_AddNumberToObject(item, "width", display.width);
+            cJSON_AddNumberToObject(item, "height", display.height);
+        }
     }
 
     board_mic_layout_t mics = {};
     if (board_audio_get_mic_layout(&mics) == ESP_OK) {
         cJSON *item = cJSON_AddObjectToObject(root, "microphones");
-        cJSON_AddNumberToObject(item, "count", mics.mic_num);
-        cJSON_AddBoolToObject(item, "echo_reference", mics.echo_ref_channel_index >= 0);
+        if (item) {
+            cJSON_AddNumberToObject(item, "count", mics.mic_num);
+            cJSON_AddBoolToObject(item, "echo_reference", mics.echo_ref_channel_index >= 0);
+        }
     }
 
     board_wifi_coprocessor_info_t coprocessor = {};
     if (board_wifi_get_coprocessor_info(&coprocessor) == ESP_OK) {
         cJSON *item = cJSON_AddObjectToObject(root, "wifi_coprocessor");
-        cJSON_AddStringToObject(item, "chip", coprocessor.chip ? coprocessor.chip : "unknown");
-        if (coprocessor.valid) {
-            char version[24];
-            std::snprintf(version, sizeof(version), "%lu.%lu.%lu",
-                          static_cast<unsigned long>(coprocessor.major),
-                          static_cast<unsigned long>(coprocessor.minor),
-                          static_cast<unsigned long>(coprocessor.patch));
-            cJSON_AddStringToObject(item, "firmware_version", version);
+        if (item) {
+            cJSON_AddStringToObject(item, "chip", coprocessor.chip ? coprocessor.chip : "unknown");
+            if (coprocessor.valid) {
+                char version[24];
+                std::snprintf(version, sizeof(version), "%lu.%lu.%lu",
+                              static_cast<unsigned long>(coprocessor.major),
+                              static_cast<unsigned long>(coprocessor.minor),
+                              static_cast<unsigned long>(coprocessor.patch));
+                cJSON_AddStringToObject(item, "firmware_version", version);
+            }
         }
     }
     return jsonValue(root);

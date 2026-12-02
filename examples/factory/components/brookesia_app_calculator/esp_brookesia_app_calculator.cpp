@@ -3,6 +3,9 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
+#include <cctype>
+#include <climits>
+#include <cmath>
 #include <math.h>
 #include <vector>
 #include <unistd.h>
@@ -31,10 +34,6 @@ LV_IMG_DECLARE(img_app_calculator);
 #define LABEL_FORMULA_LEN_MAX   256
 
 #define APP_NAME                "Calculator"
-
-// Adaptation for 360x360 round screen
-#define SCREEN_360_EFFECTIVE_WIDTH  320  // Effective display area for round screen
-#define SCREEN_360_EFFECTIVE_HEIGHT 320
 
 static const char *keyboard_map[] = {
     "C", "/", "x", LV_SYMBOL_BACKSPACE, "\n",
@@ -91,16 +90,7 @@ bool Calculator::run(void)
     _width = lv_area_get_width(&visual_area);
     _height = lv_area_get_height(&visual_area);
 
-    // Special handling for 360x360 round screen
-    bool is_round_screen = false;
-    int y_offset = 0;  // Vertical offset
-    if (_width == 360 && _height == 360) {
-        // Round screen, use smaller effective area
-        is_round_screen = true;
-        _width = SCREEN_360_EFFECTIVE_WIDTH;
-        _height = SCREEN_360_EFFECTIVE_HEIGHT;
-        y_offset = 20;  // Offset downward by 20 pixels to avoid round top
-    } else if (_width == 0 || _height == 0) {
+    if (_width == 0 || _height == 0) {
         _width = 400;
         _height = 600;
     }
@@ -120,12 +110,7 @@ bool Calculator::run(void)
     lv_obj_set_style_text_font(keyboard, KEYBOARD_FONT, 0);
     lv_obj_set_style_bg_color(keyboard, KEYBOARD_BG_COLOR, 0);
 
-    // Adjust keyboard position, round screen offset upward to avoid bottom occlusion
-    if (is_round_screen) {
-        lv_obj_align(keyboard, LV_ALIGN_BOTTOM_MID, 0, -30);  // Offset upward by 30 pixels
-    } else {
-        lv_obj_align(keyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
-    }
+    lv_obj_align(keyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
 
     lv_obj_add_event_cb(keyboard, keyboard_event_cb, LV_EVENT_ALL, this);
     lv_btnmatrix_set_btn_ctrl(keyboard, 18, LV_BTNMATRIX_CTRL_CHECKED);
@@ -145,12 +130,7 @@ bool Calculator::run(void)
     lv_obj_t *label_obj = lv_obj_create(lv_scr_act());
     lv_obj_set_size(label_obj, _width, label_h);
 
-    // Adjust label area position, round screen offset downward to avoid top occlusion
-    if (is_round_screen) {
-        lv_obj_align(label_obj, LV_ALIGN_TOP_MID, 0, y_offset);
-    } else {
-        lv_obj_align(label_obj, LV_ALIGN_TOP_MID, 0, 0);
-    }
+    lv_obj_align(label_obj, LV_ALIGN_TOP_MID, 0, 0);
 
     lv_obj_set_style_radius(label_obj, 0, 0);
     lv_obj_set_style_border_width(label_obj, 0, 0);
@@ -167,12 +147,7 @@ bool Calculator::run(void)
     lv_obj_set_size(history_label, _width, text_h / 3);
     lv_obj_add_flag(history_label, LV_OBJ_FLAG_SCROLLABLE);
 
-    // Round screen uses center alignment to avoid right edge occlusion
-    if (is_round_screen) {
-        lv_obj_set_style_text_align(history_label, LV_TEXT_ALIGN_CENTER, 0);
-    } else {
-        lv_obj_set_style_text_align(history_label, LV_TEXT_ALIGN_RIGHT, 0);
-    }
+    lv_obj_set_style_text_align(history_label, LV_TEXT_ALIGN_RIGHT, 0);
 
     lv_obj_set_style_opa(history_label, LV_OPA_TRANSP, LV_PART_CURSOR);
     lv_obj_set_style_text_color(history_label, LABEL_COLOR, 0);
@@ -189,14 +164,8 @@ bool Calculator::run(void)
     formula_label = lv_label_create(formula_label_obj);
     lv_obj_set_size(formula_label, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
 
-    // Round screen uses center alignment to avoid right edge occlusion
-    if (is_round_screen) {
-        lv_obj_align(formula_label, LV_ALIGN_CENTER, 0, 0);
-        lv_obj_set_style_text_align(formula_label, LV_TEXT_ALIGN_CENTER, 0);
-    } else {
-        lv_obj_align(formula_label, LV_ALIGN_RIGHT_MID, 0, 0);
-        lv_obj_set_style_text_align(formula_label, LV_TEXT_ALIGN_RIGHT, 0);
-    }
+    lv_obj_align(formula_label, LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_set_style_text_align(formula_label, LV_TEXT_ALIGN_RIGHT, 0);
 
     lv_obj_set_style_text_font(formula_label, LABEL_FONT_BIG, 0);
     lv_label_set_text(formula_label, "0");
@@ -211,14 +180,8 @@ bool Calculator::run(void)
     result_label = lv_label_create(result_label_obj);
     lv_obj_set_size(result_label, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
 
-    // Round screen uses center alignment to avoid right edge occlusion
-    if (is_round_screen) {
-        lv_obj_align(result_label, LV_ALIGN_CENTER, 0, 0);
-        lv_obj_set_style_text_align(result_label, LV_TEXT_ALIGN_CENTER, 0);
-    } else {
-        lv_obj_align(result_label, LV_ALIGN_RIGHT_MID, 0, 0);
-        lv_obj_set_style_text_align(result_label, LV_TEXT_ALIGN_RIGHT, 0);
-    }
+    lv_obj_align(result_label, LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_set_style_text_align(result_label, LV_TEXT_ALIGN_RIGHT, 0);
 
     lv_obj_set_style_text_color(result_label, LABEL_COLOR, 0);
     lv_obj_set_style_text_font(result_label, LABEL_FONT_SMALL, 0);
@@ -249,15 +212,18 @@ bool Calculator::close(void)
 bool Calculator::isStartZero(void)
 {
     const char *text = lv_label_get_text(formula_label);
+    if (text == nullptr) {
+        return false;
+    }
     int text_len = strlen(text);
 
     if ((text_len == 1) && (text[0] == '0')) {
         // LOG_I(TAG, "start 0");
         return true;
     }
-    if ((text[text_len - 1] == '0') &&
-            (text[text_len - 2] > '9') &&
-            (text[text_len - 2] < '0')) {
+    if ((text_len >= 2) &&
+            (text[text_len - 1] == '0') &&
+            (text[text_len - 2] < '0' || text[text_len - 2] > '9')) {
         // LOG_I(TAG, "start 0");
         return true;
     }
@@ -268,7 +234,13 @@ bool Calculator::isStartZero(void)
 bool Calculator::isStartNum(void)
 {
     const char *text = lv_label_get_text(formula_label);
+    if (text == nullptr) {
+        return false;
+    }
     int text_len = strlen(text);
+    if (text_len == 0) {
+        return false;
+    }
 
     if ((text[text_len - 1] >= '0') && (text[text_len - 1] <= '9')) {
         // LOG_I(TAG, "start num");
@@ -281,7 +253,13 @@ bool Calculator::isStartNum(void)
 bool Calculator::isStartPercent(void)
 {
     const char *text = lv_label_get_text(formula_label);
+    if (text == nullptr) {
+        return false;
+    }
     int text_len = strlen(text);
+    if (text_len == 0) {
+        return false;
+    }
 
     if (text[text_len - 1] == '%') {
         // LOG_I(TAG, "start %");
@@ -294,6 +272,9 @@ bool Calculator::isStartPercent(void)
 bool Calculator::isLegalDot(void)
 {
     const char *text = lv_label_get_text(formula_label);
+    if (text == nullptr) {
+        return false;
+    }
     int text_len = strlen(text);
 
     while (text_len-- > 0) {
@@ -322,7 +303,7 @@ double Calculator::calculate(const char *input)
         if (input[i] == '.') {
             dot_flag = true;
             dot_len = 0;
-        } else if (isdigit(input[i])) {
+        } else if (std::isdigit(static_cast<unsigned char>(input[i]))) {
             if (!dot_flag) {
                 num = num * 10 + input[i] - '0';
             } else {
@@ -341,14 +322,17 @@ double Calculator::calculate(const char *input)
                 stk.push_back(-num);
                 break;
             case 'x':
+                if (stk.empty()) {
+                    return NAN;
+                }
                 stk.back() *= num;
                 break;
             default:
-                if (num != 0) {
-                    stk.back() /= num;
-                } else {
-                    return 0;
+                if (stk.empty() || num == 0) {
+                    return NAN;
                 }
+                stk.back() /= num;
+                break;
             }
             num = 0;
             pre_sign = input[i];
@@ -363,14 +347,17 @@ double Calculator::calculate(const char *input)
                 stk.push_back(-num);
                 break;
             case 'x':
+                if (stk.empty()) {
+                    return NAN;
+                }
                 stk.back() *= num;
                 break;
             default:
-                if (num != 0) {
-                    stk.back() /= num;
-                } else {
-                    return 0;
+                if (stk.empty() || num == 0) {
+                    return NAN;
                 }
+                stk.back() /= num;
+                break;
             }
             num = 0;
         }
@@ -393,9 +380,9 @@ void Calculator::keyboard_event_cb(lv_event_t *e)
         int btn_id = lv_btnmatrix_get_selected_btn(app->keyboard);
         bool calculate_flag = false;
         bool equal_flag = false;
-        double res_num;
-        char res_str[32];
-        char history_str[32];
+        double res_num = 0;
+        char res_str[32] = "0";
+        char history_str[320] = {};
 
         if (lv_obj_get_style_text_font(app->formula_label, LV_PART_MAIN) == LABEL_FONT_SMALL) {
             lv_obj_set_style_text_font(app->formula_label, LABEL_FONT_BIG, 0);
@@ -411,6 +398,12 @@ void Calculator::keyboard_event_cb(lv_event_t *e)
             break;
         // "<"
         case 3:
+            if (app->formula_len <= 0) {
+                lv_label_set_text(app->formula_label, "0");
+                app->formula_len = 1;
+                calculate_flag = true;
+                break;
+            }
             if ((app->formula_len == 1) && app->isStartZero()) {
                 break;
             }
@@ -419,7 +412,7 @@ void Calculator::keyboard_event_cb(lv_event_t *e)
                 --(app->formula_len),
                 1
             );
-            if (app->formula_len == 0) {
+            if (app->formula_len <= 0) {
                 lv_label_set_text(app->formula_label, "0");
                 app->formula_len = 1;
             }
@@ -437,8 +430,8 @@ void Calculator::keyboard_event_cb(lv_event_t *e)
         case 11:
         case 15:
             // Need number or percent
-            if (app->isStartPercent() ||
-                    app->isStartNum()) {
+            if ((app->isStartPercent() || app->isStartNum()) &&
+                    (app->formula_len < LABEL_FORMULA_LEN_MAX)) {
                 // Firstly input "+, -"
                 if (((btn_id == 7) || (btn_id == 11)) &&
                         (app->isStartZero())) {
@@ -470,16 +463,17 @@ void Calculator::keyboard_event_cb(lv_event_t *e)
         case 13:
         case 14:
         case 16:
-            // Remove First "0"
-            if (app->isStartZero()) {
-                lv_label_cut_text(
-                    app->formula_label,
-                    --(app->formula_len),
-                    1
-                );
-            }
             // Except "%"
-            if (!app->isStartPercent()) {
+            if (!app->isStartPercent() &&
+                    (app->formula_len < LABEL_FORMULA_LEN_MAX || app->isStartZero())) {
+                // Remove First "0"
+                if (app->isStartZero()) {
+                    lv_label_cut_text(
+                        app->formula_label,
+                        --(app->formula_len),
+                        1
+                    );
+                }
                 lv_label_ins_text(
                     app->formula_label,
                     app->formula_len++,
@@ -490,7 +484,8 @@ void Calculator::keyboard_event_cb(lv_event_t *e)
             break;
         // "."
         case 17:
-            if (app->isLegalDot() && app->isStartNum()) {
+            if (app->isLegalDot() && app->isStartNum() &&
+                    (app->formula_len < LABEL_FORMULA_LEN_MAX)) {
                 lv_label_ins_text(
                     app->formula_label,
                     app->formula_len++,
@@ -506,11 +501,17 @@ void Calculator::keyboard_event_cb(lv_event_t *e)
             lv_obj_set_style_text_font(app->formula_label, LABEL_FONT_BIG, 0);
 
             res_num = app->calculate(lv_label_get_text(app->formula_label));
-            if (int(res_num) == res_num) {
-                snprintf(res_str, sizeof(res_str) - 1, "%ld", long(res_num));
+            if (!std::isfinite(res_num)) {
+                snprintf(res_str, sizeof(res_str), "Error");
+            } else if (res_num >= static_cast<double>(LONG_MIN) &&
+                       res_num <= static_cast<double>(LONG_MAX) &&
+                       std::trunc(res_num) == res_num) {
+                snprintf(res_str, sizeof(res_str), "%ld", static_cast<long>(res_num));
+            } else if (std::fabs(res_num) >= 1e12) {
+                snprintf(res_str, sizeof(res_str), "%.6g", res_num);
             } else {
                 // Limit decimal places to fit small screens
-                snprintf(res_str, sizeof(res_str) - 1, "%.3f", res_num);
+                snprintf(res_str, sizeof(res_str), "%.3f", res_num);
                 // Remove trailing zeros
                 char *end = res_str + strlen(res_str) - 1;
                 while (end > res_str && *end == '0') {
@@ -527,13 +528,18 @@ void Calculator::keyboard_event_cb(lv_event_t *e)
         if (equal_flag) {
             lv_obj_set_style_text_font(app->result_label, LABEL_FONT_BIG, 0);
 
-            snprintf(history_str, sizeof(history_str) - 1, "\n%s = %s ", lv_label_get_text(app->formula_label), res_str);
+            snprintf(history_str, sizeof(history_str), "\n%s = %s ", lv_label_get_text(app->formula_label), res_str);
             lv_textarea_set_cursor_pos(app->history_label, strlen(lv_textarea_get_text(app->history_label)));
             lv_textarea_add_text(app->history_label, history_str);
 
-            lv_label_set_text_fmt(app->formula_label, "%s", res_str);
+            if (!std::isfinite(res_num)) {
+                lv_label_set_text(app->formula_label, "0");
+                app->formula_len = 1;
+            } else {
+                lv_label_set_text_fmt(app->formula_label, "%s", res_str);
+                app->formula_len = strlen(res_str);
+            }
             lv_obj_set_style_text_font(app->formula_label, LABEL_FONT_SMALL, 0);
-            app->formula_len = strlen(res_str);
         }
     }
 }

@@ -38,10 +38,7 @@ namespace esp_brookesia::apps
         page_root = settings_ui::create_page(lv_scr_act(), Settings::requestInstance()->getContentTopInset());
         settings_ui::create_header(page_root, "Sound", [](lv_event_t *e) {
             (void)e;
-            lv_async_call([](void *param) {
-                (void)param;
-                Settings::requestInstance()->showRootPage();
-            }, nullptr);
+            Settings::showRootPageAsync();
         });
 
         settings_ui::init_list_styles(style_list, style_list_btn, style_list_text, style_list_btn_pressed);

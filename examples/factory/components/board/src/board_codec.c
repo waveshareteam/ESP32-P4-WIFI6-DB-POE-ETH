@@ -60,7 +60,7 @@ esp_err_t board_audio_player_mute(AUDIO_PLAYER_MUTE_SETTING setting)
 
     // restore the voice volume upon unmuting
     if (ret == ESP_OK && setting == AUDIO_PLAYER_UNMUTE) {
-        ret = esp_codec_dev_set_out_vol(play_dev_handle, _vloume_intensity);
+        ret = play_dev_handle ? esp_codec_dev_set_out_vol(play_dev_handle, _vloume_intensity) : ESP_ERR_INVALID_STATE;
     }
     board_audio_output_unlock();
 
@@ -173,6 +173,7 @@ static esp_err_t board_audio_deinit(void)
     update_codec_result(&ret, esp_board_manager_deinit_device_by_name(ESP_BOARD_DEVICE_NAME_AUDIO_ADC));
     update_codec_result(&ret, esp_board_manager_deinit_device_by_name(ESP_BOARD_DEVICE_NAME_AUDIO_DAC));
     _is_audio_init = false;
+    audio_capture_open = false;
     return ret;
 }
 
@@ -410,10 +411,19 @@ esp_err_t board_codec_set_voice_fs(uint32_t rate, uint32_t bits_cfg)
 
 esp_err_t board_codec_volume_set(int volume, int *volume_set)
 {
-    (void)volume_set;
+    if (volume < 0) {
+        volume = 0;
+    } else if (volume > 100) {
+        volume = 100;
+    }
     ESP_RETURN_ON_ERROR(board_audio_output_lock(), TAG, "Lock codec volume failed");
-    _vloume_intensity = volume;
-    esp_err_t ret = esp_codec_dev_set_out_vol(play_dev_handle, volume);
+    esp_err_t ret = play_dev_handle ? esp_codec_dev_set_out_vol(play_dev_handle, volume) : ESP_ERR_INVALID_STATE;
+    if (ret == ESP_OK) {
+        _vloume_intensity = volume;
+        if (volume_set != NULL) {
+            *volume_set = volume;
+        }
+    }
     board_audio_output_unlock();
     ESP_RETURN_ON_ERROR(ret, TAG, "Set Codec volume failed");
 

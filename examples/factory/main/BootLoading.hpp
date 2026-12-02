@@ -89,7 +89,7 @@ bool apply_and_wait_for_frame(lv_display_t *display, const std::function<void()>
  */
 void refresh_boot_loading(BootLoadingUi &loading, const char *status, int progress);
 
-/* Ramp the backlight up to target_percent so power-on does not flash. */
+/* Ramp the backlight up to target_percent so power-on does not flash. Non-blocking: an esp_timer runs the ramp. */
 void fade_in_backlight(int target_percent);
 
 /* Shows the startup error on the overlay unless dismissed before startup returns. */

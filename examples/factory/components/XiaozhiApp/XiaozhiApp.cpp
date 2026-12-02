@@ -19,7 +19,6 @@
 #include <vector>
 
 #include "board.h"
-#include "driver/gpio.h"
 #include "decoder/impl/esp_opus_dec.h"
 #include "encoder/impl/esp_opus_enc.h"
 #include "esp_heap_caps.h"
@@ -27,7 +26,6 @@
 #include "esp_netif.h"
 #include "esp_netif_ip_addr.h"
 #include "esp_timer.h"
-#include "esp_wifi.h"
 #include "esp_xiaozhi_info.h"
 #include "freertos/idf_additions.h"
 #include "sdkconfig.h"
@@ -48,8 +46,8 @@ constexpr uint32_t TRANSPORT_RECONNECT_FALLBACK_MS = 10000;
 constexpr uint32_t ACTIVATION_RETRY_INTERVAL_MS = 3000;
 constexpr uint32_t ACTIVATION_RETRY_MAX_MS = 10000;
 constexpr int64_t PHOTO_DISPLAY_DURATION_US = 5 * 1000 * 1000;
-constexpr gpio_num_t BOOT_BUTTON_GPIO = GPIO_NUM_35;
-constexpr uint32_t BOOT_BUTTON_DEBOUNCE_MS = 250;
+// Raw GPIO35 boot-button wake is intentionally disabled on ESP32-P4-WIFI6-DB-POE-ETH:
+// GPIO35 is Ethernet RMII TXD1 on this board and no dedicated boot button is defined in board YAML.
 constexpr uint32_t CHAT_SAMPLE_RATE = 16000;
 constexpr uint32_t DEVICE_AUDIO_SAMPLE_RATE = CODEC_VOICE_SAMPLE_RATE;
 constexpr uint32_t CHAT_FRAME_DURATION_MS = 60;
@@ -153,7 +151,7 @@ void setWifiLowLatency(bool enable)
     if (low_latency == enable) {
         return;
     }
-    const esp_err_t ret = esp_wifi_set_ps(enable ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM);
+    const esp_err_t ret = board_wifi_set_low_latency(enable);
     if (ret != ESP_OK) {
         ESP_UTILS_LOGW("Set Wi-Fi power save failed: %s", esp_err_to_name(ret));
         return;
@@ -328,6 +326,9 @@ XiaozhiApp::~XiaozhiApp()
 bool XiaozhiApp::run()
 {
     _ready_prompt_played.store(false);
+    if (_activation_client) {
+        _activation_client->resetCancel();
+    }
     createUi();
     _visible.store(true);
     updateNetworkState();
@@ -369,11 +370,9 @@ bool XiaozhiApp::close()
     event.flag = true;
     // Ask the control task, which owns the protocol, to drop the session too.
     event.value = 1;
-    if (!postControlEvent(event, true)) {
-        return false;
-    }
+    const bool posted = postControlEvent(event, true);
     destroyUi();
-    return true;
+    return posted;
 }
 
 bool XiaozhiApp::init()
@@ -582,7 +581,6 @@ bool XiaozhiApp::deinit()
     vTaskDelay(1);
 
     destroyUi();
-    deinitBootButton();
     delete _ui;
     _ui = nullptr;
     delete _activation_prompt;
@@ -655,7 +653,8 @@ bool XiaozhiApp::pause()
     ControlEvent event = {};
     event.type = ControlEventType::AppHidden;
     event.flag = true;
-    if (!postControlEvent(event, true)) {
+    const bool wait_for_ack = _chat_started.load();
+    if (!postControlEvent(event, wait_for_ack)) {
         return false;
     }
     if (_ui_timer) {
@@ -670,6 +669,9 @@ bool XiaozhiApp::resume()
         createUi();
     }
     _visible.store(true);
+    if (_activation_client) {
+        _activation_client->resetCancel();
+    }
     if (_ui_timer) {
         lv_timer_resume(_ui_timer);
     }
@@ -711,6 +713,13 @@ void XiaozhiApp::createUi()
 
 void XiaozhiApp::destroyUi()
 {
+    if (!_ui_timer && !_page_root && !_photo_active_buf && (!_ui || !_ui->root())) {
+        return;
+    }
+    const bool locked = board_display_lock(-1);
+    if (!locked) {
+        ESP_UTILS_LOGW("Unable to lock LVGL while destroying Xiaozhi UI");
+    }
     if (_ui_timer) {
         lv_timer_delete(_ui_timer);
         _ui_timer = nullptr;
@@ -727,6 +736,9 @@ void XiaozhiApp::destroyUi()
     if (_page_root) {
         lv_obj_delete(_page_root);
         _page_root = nullptr;
+    }
+    if (locked) {
+        board_display_unlock();
     }
 }
 
@@ -1456,7 +1468,6 @@ void XiaozhiApp::handleControlEvent(const ControlEvent &event)
 void XiaozhiApp::handleAppVisible()
 {
     _visible.store(true);
-    initBootButton();
     if (!_network_ready.load() || !isNetworkReady()) {
         setState(State::NetworkRequired);
     } else if (_activation_phase == ActivationPhase::WaitingForBinding ||
@@ -1489,7 +1500,6 @@ void XiaozhiApp::handleAppVisible()
 void XiaozhiApp::handleAppHidden(bool release_audio)
 {
     _visible.store(false);
-    deinitBootButton();
     stopActivationPrompt();
     setAudioModes(false, false);
     if (release_audio) {
@@ -1857,14 +1867,24 @@ void XiaozhiApp::destroyChat()
 
     XiaozhiClient *protocol = nullptr;
     if (_audio_tx_mutex &&
-            xSemaphoreTake(_audio_tx_mutex, portMAX_DELAY) == pdTRUE) {
+            xSemaphoreTake(_audio_tx_mutex, pdMS_TO_TICKS(2000)) == pdTRUE) {
         protocol = _protocol.exchange(nullptr);
         if (protocol) {
             (void)protocol->stop();
         }
         xSemaphoreGive(_audio_tx_mutex);
     } else {
+        // encodeAudio() may be blocked inside protocol->sendAudio(); stop the
+        // transport first to unblock it, then synchronize on _audio_tx_mutex
+        // before deleting protocol.
         protocol = _protocol.exchange(nullptr);
+        if (protocol) {
+            (void)protocol->stop();
+        }
+        if (_audio_tx_mutex &&
+                xSemaphoreTake(_audio_tx_mutex, pdMS_TO_TICKS(LIFECYCLE_WAIT_MS)) == pdTRUE) {
+            xSemaphoreGive(_audio_tx_mutex);
+        }
     }
     delete protocol;
 
@@ -2664,7 +2684,7 @@ void XiaozhiApp::closeChannel(bool abort_speaking)
                    channel == ChannelState::Opening)) {
         _channel_state.store(ChannelState::Closing);
         if (_audio_tx_mutex &&
-                xSemaphoreTake(_audio_tx_mutex, portMAX_DELAY) == pdTRUE) {
+                xSemaphoreTake(_audio_tx_mutex, pdMS_TO_TICKS(1000)) == pdTRUE) {
             if (abort_speaking && (_tts_active ||
                                    _state.load() == State::Speaking)) {
                 (void)protocol->sendAbortSpeaking(
@@ -3060,7 +3080,7 @@ void XiaozhiApp::encodeAudio()
         esp_err_t send_ret = ESP_OK;
         bool attempted_send = false;
         if (_audio_tx_mutex &&
-                xSemaphoreTake(_audio_tx_mutex, portMAX_DELAY) == pdTRUE) {
+                xSemaphoreTake(_audio_tx_mutex, pdMS_TO_TICKS(1000)) == pdTRUE) {
             XiaozhiClient *protocol = _protocol.load();
             if ((_voice_enabled.load() || _preroll_active.load()) &&
                     _uplink_ready.load() &&
@@ -3462,84 +3482,6 @@ void XiaozhiApp::uiActionCallback(void *context)
     ControlEvent event = {};
     event.type = ControlEventType::ActionPressed;
     instance->postControlEvent(event);
-}
-
-void XiaozhiApp::initBootButton()
-{
-    if (_boot_button_configured) {
-        return;
-    }
-
-    _boot_action_event = {};
-    _boot_action_event.type = ControlEventType::ActionPressed;
-    _last_boot_press_tick = 0;
-
-    gpio_config_t io_conf = {};
-    io_conf.pin_bit_mask = 1ULL << BOOT_BUTTON_GPIO;
-    io_conf.mode = GPIO_MODE_INPUT;
-    io_conf.pull_up_en = GPIO_PULLUP_ENABLE;
-    io_conf.pull_down_en = GPIO_PULLDOWN_DISABLE;
-    io_conf.intr_type = GPIO_INTR_NEGEDGE;
-    esp_err_t ret = gpio_config(&io_conf);
-    if (ret != ESP_OK) {
-        ESP_UTILS_LOGW("Configure BOOT button GPIO%d failed: %s",
-                       static_cast<int>(BOOT_BUTTON_GPIO), esp_err_to_name(ret));
-        return;
-    }
-
-    ret = gpio_install_isr_service(0);
-    if (ret != ESP_OK && ret != ESP_ERR_INVALID_STATE) {
-        ESP_UTILS_LOGW("Install GPIO ISR service failed: %s", esp_err_to_name(ret));
-        gpio_intr_disable(BOOT_BUTTON_GPIO);
-        return;
-    }
-
-    ret = gpio_isr_handler_add(BOOT_BUTTON_GPIO, bootButtonIsrHandler, this);
-    if (ret != ESP_OK) {
-        ESP_UTILS_LOGW("Add BOOT button ISR failed: %s", esp_err_to_name(ret));
-        gpio_intr_disable(BOOT_BUTTON_GPIO);
-        return;
-    }
-
-    _boot_button_configured = true;
-}
-
-void XiaozhiApp::deinitBootButton()
-{
-    if (!_boot_button_configured) {
-        return;
-    }
-    gpio_intr_disable(BOOT_BUTTON_GPIO);
-    gpio_isr_handler_remove(BOOT_BUTTON_GPIO);
-    _boot_button_configured = false;
-}
-
-void IRAM_ATTR XiaozhiApp::bootButtonIsrHandler(void *arg)
-{
-    auto *instance = static_cast<XiaozhiApp *>(arg);
-    if (!instance || !instance->_visible.load() ||
-            !instance->_control_running.load() ||
-            instance->_destroying.load() ||
-            instance->_deinit_in_progress.load() ||
-            !instance->_control_queue) {
-        return;
-    }
-
-    const TickType_t now = xTaskGetTickCountFromISR();
-    if (now - instance->_last_boot_press_tick < pdMS_TO_TICKS(BOOT_BUTTON_DEBOUNCE_MS)) {
-        return;
-    }
-    instance->_last_boot_press_tick = now;
-
-    BaseType_t higher_priority_task_woken = pdFALSE;
-    xQueueSendFromISR(
-        instance->_control_queue,
-        &instance->_boot_action_event,
-        &higher_priority_task_woken
-    );
-    if (higher_priority_task_woken == pdTRUE) {
-        portYIELD_FROM_ISR();
-    }
 }
 
 // The app is a singleton owned by itself; the registry must not delete it.
