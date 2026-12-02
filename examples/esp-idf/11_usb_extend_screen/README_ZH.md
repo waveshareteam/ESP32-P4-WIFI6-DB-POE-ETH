@@ -2,8 +2,6 @@
 
 [English](README.md)
 
-使用 [LaunchPad](https://espressif.github.io/esp-launchpad/?flashConfigURL=https://dl.espressif.com/AE/esp-iot-solution/config.toml) 烧录该示例
-
 USB 扩展屏示例可以将 ESP32-P4-WIFI6-DB-POE-ETH 作为一块 Windows 副屏。板级外设由 [ESP Board Manager](https://github.com/espressif/esp-board-manager) 描述和初始化。
 
 本示例按 Board Manager 设备名获取板级外设，需要提供帧缓冲格式为 RGB565 或 RGB888 的横屏 `display_lcd` 设备；触摸使用 `lcd_touch`，USB 音频使用 `audio_dac` 和 `audio_adc`。Waveshare 板卡默认配置为 800×1280 竖屏，本示例不支持该方向；编译前需要通过 `-a` 选择受支持的横屏配置。背光控制仅支持使用 LEDC 控制设备的 `lcd_brightness`，不处理 custom 类型的亮度设备。10.1B 屏幕不支持。
@@ -24,7 +22,7 @@ USB 扩展屏示例可以将 ESP32-P4-WIFI6-DB-POE-ETH 作为一块 Windows 副�
 
 * 连接
 
-    1. 将开发板上的高速 USB 口连接到 PC 上
+    1. 将开发板上的 ESP32-P4 内置 USB 2.0 PHY 接口（[用户指南](../../../docs/hw-reference/user-guide_ZH.md)中标注为 USB 2.0 Host）连接到 PC。
 
 ## 编译和烧录
 
@@ -40,24 +38,16 @@ USB 扩展屏示例可以将 ESP32-P4-WIFI6-DB-POE-ETH 作为一块 Windows 副�
    pip install esp-bmgr-assist
    ```
 
-3. 从仓库根目录进入本示例目录，并生成产品板卡配置：
+3. 从仓库根目录进入本示例目录，并使用受支持的横屏显示 amendment 生成板卡配置：
 
    ```bash
    cd examples/esp-idf/11_usb_extend_screen
-   idf.py bmgr -b esp32_p4_wifi6_db_poe_eth
-   ```
-
-   `bmgr` 会自动选择目标芯片，并生成 `components/gen_bmgr_codes`，不需要再单独执行 `idf.py set-target`。
-
-4. 使用对应的 Board Manager amendment 选择受支持的横屏配置：
-
-   ```bash
    idf.py bmgr -b esp32_p4_wifi6_db_poe_eth -a ../esp32_p4_dsi_overlay/7_dsi_touch_c
    ```
 
-   该命令应用 7-DSI-TOUCH-C 的 1024×600 横屏配置。10.1B 屏幕不受支持。
+   `bmgr` 会自动选择目标芯片，并生成 `components/gen_bmgr_codes`，不需要再单独执行 `idf.py set-target`。该命令应用 7-DSI-TOUCH-C 的 1024×600 横屏配置。10.1B 屏幕不受支持。
 
-5. 运行 `idf.py -p PORT flash monitor` 来构建、烧录并监控项目。
+4. 运行 `idf.py -p PORT flash monitor` 来构建、烧录并监控项目。
 
 （要退出串行监视器，请按 `Ctrl-]`。）
 
@@ -68,8 +58,6 @@ USB 扩展屏示例可以将 ESP32-P4-WIFI6-DB-POE-ETH 作为一块 Windows 副�
 ### PC 端
 
 准备工作，请参考 [windows_driver](./windows_driver/README_ZH.md)
-
-![Demo](https://dl.espressif.com/AE/esp-iot-solution/p4_usb_extern_screen.gif)
 
 ## 其他问题
 

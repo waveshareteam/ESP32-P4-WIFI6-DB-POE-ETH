@@ -81,7 +81,7 @@ This section describes the hardware you need and the hardware and software setup
 
 ## 2.2. Optional Hardware
 
-- 1 x Waveshare MIPI-DSI touch panel: [5-DSI-TOUCH-A](https://www.waveshare.com/5-dsi-touch-a.htm), [7-DSI-TOUCH-A](https://www.waveshare.com/7-dsi-touch-a.htm), [8-DSI-TOUCH-A](https://www.waveshare.com/8-dsi-touch-a.htm) or [10.1-DSI-TOUCH-A](https://www.waveshare.com/10.1-dsi-touch-a.htm)
+- 1 x Waveshare MIPI-DSI touch panel: [5-DSI-TOUCH-A](https://www.waveshare.com/5-dsi-touch-a.htm), [7-DSI-TOUCH-A](https://www.waveshare.com/7-dsi-touch-a.htm), [8-DSI-TOUCH-A](https://www.waveshare.com/8-dsi-touch-a.htm), or [10.1-DSI-TOUCH-A](https://www.waveshare.com/10.1-dsi-touch-a.htm)
 - 1 x MIPI-CSI camera module (OV5647, such as [RPi Camera (B)](https://www.waveshare.com/rpi-camera-b.htm), or SC2336)
 - 1 x microSD card
 - 1 x Speaker
@@ -245,14 +245,14 @@ The camera SCCB interface, GT911 touch controller, LCD backlight controller and 
 | Display | MIPI-DSI | Two data lanes, clock lane, shared I2C for touch and backlight; LCD reset, touch reset and touch interrupt not connected |
 | Camera | MIPI-CSI | Two data lanes, clock lane, shared I2C for SCCB; XCLK/RESET not connected |
 
-Supported Waveshare panels. Select the one you connect with the BSP's LCD type option (`CONFIG_BSP_LCD_TYPE_*`) in `menuconfig`; the default is the 10.1-inch panel.
+Supported Waveshare DSI panels via `waveshare/waveshare_boards` (`esp32_p4_dsi_overlay`) and the local `7_dsi_touch_a` overlay in `examples/factory/`. The default configuration uses `10_1_dsi_touch_a` (10.1-inch, 800 × 1280). Switch panels before building with `idf.py bmgr -b esp32_p4_wifi6_db_poe_eth -a ../esp32_p4_dsi_overlay/<overlay>` (or `-a overlays/7_dsi_touch_a` from `examples/factory/` for `7-DSI-TOUCH-A`):
 
-| Panel | Controller | Resolution |
-| --- | --- | --- |
-| [5-DSI-TOUCH-A](https://www.waveshare.com/5-dsi-touch-a.htm) | HX8394, 5-inch | 720 × 1280 |
-| [7-DSI-TOUCH-A](https://www.waveshare.com/7-dsi-touch-a.htm) | ILI9881C, 7-inch | 720 × 1280 |
-| [8-DSI-TOUCH-A](https://www.waveshare.com/8-dsi-touch-a.htm) | JD9365, 8-inch | 800 × 1280 |
-| [10.1-DSI-TOUCH-A](https://www.waveshare.com/10.1-dsi-touch-a.htm) | JD9365, 10.1-inch | 800 × 1280 |
+| Overlay | Panel | Controller | Resolution |
+| --- | --- | --- | --- |
+| `5_dsi_touch_a` | [5-DSI-TOUCH-A](https://www.waveshare.com/5-dsi-touch-a.htm) | HX8394, 5-inch | 720 × 1280 |
+| `overlays/7_dsi_touch_a` (manual in `examples/factory/`) | [7-DSI-TOUCH-A](https://www.waveshare.com/7-dsi-touch-a.htm) | ILI9881C, 7-inch | 720 × 1280 |
+| `8_dsi_touch_a` | [8-DSI-TOUCH-A](https://www.waveshare.com/8-dsi-touch-a.htm) | JD9365, 8-inch | 800 × 1280 |
+| `10_1_dsi_touch_a` | [10.1-DSI-TOUCH-A](https://www.waveshare.com/10.1-dsi-touch-a.htm) | JD9365, 10.1-inch (default) | 800 × 1280 |
 
 ## 3.4. microSD Power Control (R30)
 

@@ -14,7 +14,7 @@
 
 ## 怎么运行
 
-屏幕配置来自 Board Manager 板卡定义。使用其他传感器时，还需修改 `Espressif Camera Sensors Configurations` 中的设置。
+屏幕和摄像头配置来自 Board Manager 板卡定义，默认启用 OV5647。使用其他传感器时，还需修改 `Espressif Camera Sensors Configurations` 中的设置。
 
 连接其他屏幕时，将下方的 `idf.py bmgr` 命令替换为匹配的显示 amendment，例如：
 

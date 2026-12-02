@@ -8,7 +8,7 @@
     <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/waveshareteam/ESP32-P4-WIFI6-DB-POE-ETH"></a>
   </p>
   <p>
-    <a href="https://www.waveshare.net/shop/ESP32-P4-WIFI6-DB-POE-ETH.htm">🛒 Product</a> ·
+    <a href="https://www.waveshare.com/ESP32-P4-WIFI6-DB-POE-ETH.htm">🛒 Product</a> ·
     <a href="https://github.com/waveshareteam/ESP32-P4-WIFI6-DB-POE-ETH/releases/latest">📦 Firmware</a> ·
     <a href="examples/esp-idf/">🧩 ESP-IDF</a> ·
     <a href="examples/arduino/examples/">🔧 Arduino</a> ·
@@ -23,7 +23,7 @@
 
 **ESP32-P4-WIFI6-DB-POE-ETH** is a development board built around the ESP32-P4NRW32X processor and an ESP32-C5 Wi-Fi 6 / Bluetooth LE wireless coprocessor over SDIO. It integrates RMII Ethernet with an IEEE 802.3af PoE module, 2-lane MIPI-DSI display and GT911 touch, 2-lane MIPI-CSI camera, ES8311 audio, microSD, USB 2.0 Host, and a 40-pin GPIO header.
 
-This repository provides ESP-IDF examples, Arduino examples with a local board definition, the ESP-Brookesia factory firmware source, and ESP32-C5 coprocessor firmware. Run [00_board_check](examples/esp-idf/00_board_check/) first to verify building, flashing, and serial monitoring.
+This repository provides ESP-IDF examples, Arduino examples with a local board support library, the ESP-Brookesia factory firmware source, and ESP32-C5 coprocessor firmware. Run [00_board_check](examples/esp-idf/00_board_check/) first to verify building, flashing, and serial monitoring.
 
 | Feature | Device / interface |
 | --- | --- |
@@ -79,7 +79,7 @@ Factory & coprocessor firmware: download the `Factory` image for your display mo
 
 ### Arduino
 
-Follow the [board definition installation guide](examples/arduino/libraries/board_config/README.md), then open a sketch in Arduino IDE.
+Set the Arduino sketchbook location to `examples/arduino/` (or copy `examples/arduino/libraries/` into your sketchbook's `libraries` folder), select `Waveshare ESP32-P4-WIFI6-DB-POE-ETH`, and open a sketch in Arduino IDE.
 
 | Example | Description |
 | --- | --- |
@@ -91,19 +91,20 @@ Follow the [board definition installation guide](examples/arduino/libraries/boar
 | [sdmmc](examples/arduino/examples/sdmmc/) | microSD card read/write test |
 | [mipi_dsi](examples/arduino/examples/mipi_dsi/) | MIPI-DSI color-bar and backlight test |
 | [mipi_csi](examples/arduino/examples/mipi_csi/) | Displays video from an OV5647 camera on the LCD |
+| [lvgl_demo](examples/arduino/examples/lvgl_demo/) | LVGL v8.4 benchmark demo on the MIPI-DSI panel with GT911 touch |
 
 ## 🛠️ Development Environment
 
 | Framework | Version | Examples |
 | --- | --- | ---: |
 | ESP-IDF | `v5.5.6`, `v6.1` | 16 |
-| Arduino-ESP32 | `3.3.11` | 8 |
+| Arduino-ESP32 | `3.3.11` | 9 |
 
 ## 📚 Resources
 
 - [Schematic](hardware/schematic/)
 - [Hardware guide](docs/hw-reference/user-guide.md)
-- [Product page](https://www.waveshare.net/shop/ESP32-P4-WIFI6-DB-POE-ETH.htm)
+- [Product page](https://www.waveshare.com/ESP32-P4-WIFI6-DB-POE-ETH.htm)
 - [Wiki](https://docs.waveshare.com/ESP32-P4-WIFI6-DB-POE-ETH/)
 
 ## 🤝 Support

@@ -32,6 +32,10 @@ esp_gpio_vfs_config_t cfg = {
     .blocked_cb = blocked,
 };
 ESP_ERROR_CHECK(esp_gpio_vfs_register(&cfg));
+
+FILE *f = fopen("/gpio2/value", "w");
+fputs("1", f);
+fclose(f);
 ```
 
 `base_path` 默认为空字符串，也可以设置为 `/sys/class/gpio` 等前缀；长度不能

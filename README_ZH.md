@@ -23,7 +23,7 @@
 
 **ESP32-P4-WIFI6-DB-POE-ETH** 是一款基于 ESP32-P4NRW32X 处理器与 ESP32-C5 Wi-Fi 6 / BLE 无线协处理器的开发板，集成支持 IEEE 802.3af PoE 模块的 RMII 以太网、双 lane MIPI-DSI 显示与 GT911 触摸、双 lane MIPI-CSI 摄像头、ES8311 音频编解码、microSD 卡槽、USB 2.0 Host 及 40 针 GPIO 排针。
 
-本仓库提供配套的 ESP-IDF 示例、包含本地板卡定义的 Arduino 示例、ESP-Brookesia 出厂固件源码以及 ESP32-C5 协处理器固件。建议先运行 [00_board_check](examples/esp-idf/00_board_check/) 示例，确认编译、烧录与串口监视流程正常。
+本仓库提供配套的 ESP-IDF 示例、配套本地板级支持库的 Arduino 示例、ESP-Brookesia 出厂固件源码以及 ESP32-C5 协处理器固件。建议先运行 [00_board_check](examples/esp-idf/00_board_check/) 示例，确认编译、烧录与串口监视流程正常。
 
 | 功能 | 器件或接口 |
 | --- | --- |
@@ -79,25 +79,26 @@
 
 ### Arduino
 
-按[板卡定义安装说明](examples/arduino/libraries/board_config/README.md)配置 Arduino IDE，再打开示例。
+将 Arduino IDE 的项目文件夹（Sketchbook）位置设为 `examples/arduino/`（或将 `examples/arduino/libraries/` 复制到项目文件夹的 `libraries` 目录中），选择 `Waveshare ESP32-P4-WIFI6-DB-POE-ETH` 后打开示例。
 
 | 示例 | 说明 |
 | --- | --- |
 | [board_check](examples/arduino/examples/board_check/) | 查看芯片、Flash、PSRAM 和内存信息 |
 | [gpio](examples/arduino/examples/gpio/) | 通过串口交互测试 GPIO |
 | [i2c](examples/arduino/examples/i2c/) | 扫描开发板 I2C1 总线 |
-| [eth_ip101](examples/arduino/examples/eth_ip101/README_ZH.md) | 通过板载 IP101 PHY 演示以太网事件和 HTTP 请求 |
+| [eth_ip101](examples/arduino/examples/eth_ip101/) | 通过板载 IP101 PHY 演示以太网事件和 HTTP 请求 |
 | [i2s](examples/arduino/examples/i2s/) | ES8311 麦克风到扬声器的音频回环 |
 | [sdmmc](examples/arduino/examples/sdmmc/) | microSD 卡读写 |
 | [mipi_dsi](examples/arduino/examples/mipi_dsi/) | MIPI-DSI 屏幕色条和背光测试 |
 | [mipi_csi](examples/arduino/examples/mipi_csi/) | 将 OV5647 摄像头画面显示到 LCD |
+| [lvgl_demo](examples/arduino/examples/lvgl_demo/) | MIPI-DSI 屏幕与 GT911 触摸上的 LVGL v8.4 性能测试演示 |
 
 ## 🛠️ 开发环境
 
 | 开发框架 | 版本 | 示例数 |
 | --- | --- | ---: |
 | ESP-IDF | `v5.5.6`、`v6.1` | 16 |
-| Arduino-ESP32 | `3.3.11` | 8 |
+| Arduino-ESP32 | `3.3.11` | 9 |
 
 ## 📚 资料
 

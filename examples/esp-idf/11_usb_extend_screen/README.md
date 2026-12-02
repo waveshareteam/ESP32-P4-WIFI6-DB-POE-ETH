@@ -2,8 +2,6 @@
 
 [简体中文](README_ZH.md)
 
-Use [LaunchPad](https://espressif.github.io/esp-launchpad/?flashConfigURL=https://dl.espressif.com/AE/esp-iot-solution/config.toml) to flash this example.
-
 The USB extended display example turns the ESP32-P4-WIFI6-DB-POE-ETH into a secondary display for Windows. Board peripherals are described and initialized by [ESP Board Manager](https://github.com/espressif/esp-board-manager).
 
 The example accesses the board peripherals by their Board Manager device names. It requires a landscape `display_lcd` device with an RGB565 or RGB888 framebuffer. Touch uses `lcd_touch`; USB audio uses `audio_dac` and `audio_adc`. The default Waveshare board definition configures an 800×1280 portrait panel, which this example does not support. Select a supported landscape display amendment with `-a` before building. Backlight control is available for LEDC-backed `lcd_brightness` devices; custom brightness devices are not handled. The 10.1B display is not supported.
@@ -22,7 +20,7 @@ The example supports the following features:
 
 ## Hardware Connection
 
-1. Connect the high-speed USB port on the development board to the PC.
+1. Connect the board's ESP32-P4 internal USB 2.0 PHY port (documented as USB 2.0 Host in the [User Guide](../../../docs/hw-reference/user-guide.md)) to the PC.
 
 ## Compilation and Flashing
 
@@ -37,24 +35,16 @@ Build the project, flash it to the board, and run the monitor tool to check the 
    pip install esp-bmgr-assist
    ```
 
-3. From the repository root, enter this example directory and generate the product board configuration:
+3. From the repository root, enter this example directory and generate the board configuration with a supported landscape display amendment:
 
    ```bash
    cd examples/esp-idf/11_usb_extend_screen
-   idf.py bmgr -b esp32_p4_wifi6_db_poe_eth
-   ```
-
-   `bmgr` selects the target automatically and generates `components/gen_bmgr_codes`. Do not run `idf.py set-target` separately.
-
-4. Select a supported landscape display configuration with its Board Manager amendment:
-
-   ```bash
    idf.py bmgr -b esp32_p4_wifi6_db_poe_eth -a ../esp32_p4_dsi_overlay/7_dsi_touch_c
    ```
 
-   This applies the 7-DSI-TOUCH-C 1024×600 landscape display amendment. The 10.1B display is not supported.
+   `bmgr` selects the target automatically and generates `components/gen_bmgr_codes`. Do not run `idf.py set-target` separately. This applies the 7-DSI-TOUCH-C 1024×600 landscape display amendment. The 10.1B display is not supported.
 
-5. Run `idf.py -p PORT flash monitor` to build, flash, and monitor the project.
+4. Run `idf.py -p PORT flash monitor` to build, flash, and monitor the project.
 
 (To exit the serial monitor, press `Ctrl-]`.)
 
@@ -65,8 +55,6 @@ Refer to the **Getting Started Guide** for full instructions on configuring and 
 ### PC Side
 
 For preparation, refer to [windows_driver](./windows_driver/README.md).
-
-![Demo](https://dl.espressif.com/AE/esp-iot-solution/p4_usb_extern_screen.gif)
 
 ## Troubleshooting
 

@@ -15,8 +15,9 @@ Measures Ethernet TCP and UDP throughput from an `iperf>` console, with iPerf 2.
 ## How to Run
 
 ```bash
+idf.py set-target esp32p4
 idf.py bmgr -b esp32_p4_wifi6_db_poe_eth
-idf.py set-target esp32p4 build flash monitor
+idf.py build flash monitor
 ```
 
 Start the server on the PC, then run the client command at the `iperf>` prompt:
@@ -31,7 +32,7 @@ iperf -u -c PC_IP -i 3 -t 30
 
 ## Expected Result
 
-The log shows `eth0 ip:` and the `iperf>` prompt, and the PC reports bandwidth, jitter and lost datagrams.
+The log shows `eth ip:` and the `iperf>` prompt, and the PC reports bandwidth, jitter and lost datagrams.
 
 ## Troubleshooting
 

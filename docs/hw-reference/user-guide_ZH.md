@@ -245,14 +245,14 @@ P6 是 40 针排针，引出 28 个 ESP32-P4 GPIO 以及 3.3 V、5 V 和 GND。5
 | 显示 | MIPI-DSI | 两条数据 lane、时钟 lane，触摸和背光使用共享 I2C；LCD 复位、触摸复位和触摸中断未接 |
 | 摄像头 | MIPI-CSI | 两条数据 lane、时钟 lane，SCCB 使用共享 I2C；XCLK/RESET 未接 |
 
-支持的微雪屏幕如下。在 `menuconfig` 中通过 BSP 的 LCD 类型选项（`CONFIG_BSP_LCD_TYPE_*`）选择实际连接的屏幕，默认是 10.1 英寸。
+通过 `waveshare/waveshare_boards`（`esp32_p4_dsi_overlay`）及 `examples/factory/` 中的本地 `7_dsi_touch_a` 覆盖支持的微雪 DSI 屏幕如下。默认配置为 `10_1_dsi_touch_a`（10.1 英寸，800 × 1280），编译前可通过 `idf.py bmgr -b esp32_p4_wifi6_db_poe_eth -a ../esp32_p4_dsi_overlay/<overlay>` 切换屏幕（使用 `7-DSI-TOUCH-A` 时，在 `examples/factory/` 目录下手动指定 `-a overlays/7_dsi_touch_a`）：
 
-| 屏幕 | 控制器 | 分辨率 |
-| --- | --- | --- |
-| [5-DSI-TOUCH-A](https://www.waveshare.net/shop/5-DSI-TOUCH-A.htm) | HX8394，5 英寸 | 720 × 1280 |
-| [7-DSI-TOUCH-A](https://www.waveshare.net/shop/7-DSI-TOUCH-A.htm) | ILI9881C，7 英寸 | 720 × 1280 |
-| [8-DSI-TOUCH-A](https://www.waveshare.net/shop/8-DSI-TOUCH-A.htm) | JD9365，8 英寸 | 800 × 1280 |
-| [10.1-DSI-TOUCH-A](https://www.waveshare.net/shop/10.1-DSI-TOUCH-A.htm) | JD9365，10.1 英寸 | 800 × 1280 |
+| 覆盖项（Overlay） | 屏幕 | 控制器 | 分辨率 |
+| --- | --- | --- | --- |
+| `5_dsi_touch_a` | [5-DSI-TOUCH-A](https://www.waveshare.net/shop/5-DSI-TOUCH-A.htm) | HX8394，5 英寸 | 720 × 1280 |
+| `overlays/7_dsi_touch_a`（`examples/factory/` 手动指定） | [7-DSI-TOUCH-A](https://www.waveshare.net/shop/7-DSI-TOUCH-A.htm) | ILI9881C，7 英寸 | 720 × 1280 |
+| `8_dsi_touch_a` | [8-DSI-TOUCH-A](https://www.waveshare.net/shop/8-DSI-TOUCH-A.htm) | JD9365，8 英寸 | 800 × 1280 |
+| `10_1_dsi_touch_a` | [10.1-DSI-TOUCH-A](https://www.waveshare.net/shop/10.1-DSI-TOUCH-A.htm) | JD9365，10.1 英寸（默认） | 800 × 1280 |
 
 ## 3.4. microSD 电源控制（R30）
 

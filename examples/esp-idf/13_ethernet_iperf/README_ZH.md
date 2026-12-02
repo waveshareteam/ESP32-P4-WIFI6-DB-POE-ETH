@@ -15,8 +15,9 @@
 ## 怎么运行
 
 ```bash
+idf.py set-target esp32p4
 idf.py bmgr -b esp32_p4_wifi6_db_poe_eth
-idf.py set-target esp32p4 build flash monitor
+idf.py build flash monitor
 ```
 
 先在电脑上启动服务端，再在 `iperf>` 提示符下运行客户端命令：
@@ -31,7 +32,7 @@ iperf -u -c PC_IP -i 3 -t 30
 
 ## 预期现象
 
-日志显示 `eth0 ip:` 和 `iperf>` 提示符，电脑端报告带宽、抖动和丢包数。
+日志显示 `eth ip:` 和 `iperf>` 提示符，电脑端报告带宽、抖动和丢包数。
 
 ## 常见问题
 

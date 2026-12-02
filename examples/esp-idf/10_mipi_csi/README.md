@@ -14,7 +14,7 @@ Shows the live MIPI-CSI camera image on the LCD through `esp_video` and the PPA.
 
 ## How to Run
 
-The display and camera settings come from the Board Manager board definition. Select the connected sensor under `Espressif Camera Sensors Configurations`.
+The display and camera settings come from the Board Manager board definition, and OV5647 is enabled by default. To use another sensor, select it under `Espressif Camera Sensors Configurations`.
 
 For a different panel, replace the `idf.py bmgr` command below with the matching display amendment, for example:
 
