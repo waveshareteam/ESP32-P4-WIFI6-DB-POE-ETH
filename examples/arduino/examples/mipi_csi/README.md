@@ -15,11 +15,10 @@ Shows the OV5647 camera stream on a MIPI-DSI panel.
 ## How to Run
 
 1. Install `esp32` (Arduino-ESP32) in the Boards Manager; the version is listed in the repository README.
-2. Add the board by following the [board definition guide](../../libraries/board_config/README.md).
-3. Set the sketchbook location to `examples/arduino/`, or copy `examples/arduino/libraries/` to the `libraries` folder of your sketchbook.
-4. Select `Waveshare ESP32-P4-WIFI6-DB-POE-ETH`.
-5. Select the connected panel with `LCD_PANEL_TYPE` in `lcd_panel.h`; the default is the JD9365 10.1-inch panel.
-6. Open `mipi_csi.ino`, upload it and open the serial monitor at 115200 baud.
+2. Set the sketchbook location to `examples/arduino/`, or copy `examples/arduino/libraries/` to the `libraries` folder of your sketchbook.
+3. Select `Waveshare ESP32-P4-WIFI6-DB-POE-ETH`.
+4. Set `selected_panel` at the top of `mipi_csi.ino` to match your screen (defaults to `BOARD_LCD_7_DSI_TOUCH_A`). No external display libraries are required.
+5. Open `mipi_csi.ino`, upload it and open the serial monitor at 115200 baud.
 
 ## Expected Result
 

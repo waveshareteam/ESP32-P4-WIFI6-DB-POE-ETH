@@ -14,7 +14,7 @@ Uses the onboard IP101 PHY to demonstrate Ethernet events and send an HTTP reque
 
 ## How to Run
 
-1. Install the Arduino-ESP32 version listed in the [repository README](../../../../README.md) and follow the [board definition guide](../../libraries/board_config/README.md).
+1. Install the Arduino-ESP32 version listed in the [repository README](../../../../README.md) in the Boards Manager.
 2. Connect the Ethernet cable, select `Waveshare ESP32-P4-WIFI6-DB-POE-ETH` in Arduino IDE, and upload `eth_ip101.ino`.
 3. Open the serial monitor at 115200 baud.
 

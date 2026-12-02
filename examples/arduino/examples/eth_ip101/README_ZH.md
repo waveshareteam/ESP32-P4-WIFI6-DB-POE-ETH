@@ -14,7 +14,7 @@
 
 ## 怎么运行
 
-1. 安装[仓库首页](../../../../README_ZH.md)列出的 Arduino-ESP32 版本，并按[板卡定义安装说明](../../libraries/board_config/README.md)添加开发板。
+1. 在开发板管理器中安装[仓库首页](../../../../README_ZH.md)列出的 Arduino-ESP32 版本。
 2. 接上网线，在 Arduino IDE 中选择 `Waveshare ESP32-P4-WIFI6-DB-POE-ETH`，上传 `eth_ip101.ino`。
 3. 以 115200 波特率打开串口监视器。
 
