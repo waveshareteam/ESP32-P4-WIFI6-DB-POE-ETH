@@ -11,6 +11,7 @@
       "files": [
         "firmware/ESP32-P4-WIFI6-DB-POE-ETH-10.1-DSI-TOUCH-A_Factory_20261117.bin",
         "firmware/ESP32-P4-WIFI6-DB-POE-ETH-5-DSI-TOUCH-A_Factory_20261117.bin",
+        "firmware/ESP32-P4-WIFI6-DB-POE-ETH-7-DSI-TOUCH-A_Factory_20261202.bin",
         "firmware/ESP32-P4-WIFI6-DB-POE-ETH-8-DSI-TOUCH-A_Factory_20261117.bin"
       ]
     }

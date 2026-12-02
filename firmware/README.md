@@ -8,6 +8,7 @@ The factory images are merged binaries flashed at `0x0`. Choose the file matchin
 | --- | --- |
 | [ESP32-P4-WIFI6-DB-POE-ETH-10.1-DSI-TOUCH-A_Factory_20261117.bin](ESP32-P4-WIFI6-DB-POE-ETH-10.1-DSI-TOUCH-A_Factory_20261117.bin) | Factory demo firmware for [10.1-DSI-TOUCH-A](https://www.waveshare.com/10.1-DSI-TOUCH-A.htm) |
 | [ESP32-P4-WIFI6-DB-POE-ETH-5-DSI-TOUCH-A_Factory_20261117.bin](ESP32-P4-WIFI6-DB-POE-ETH-5-DSI-TOUCH-A_Factory_20261117.bin) | Factory demo firmware for [5-DSI-TOUCH-A](https://www.waveshare.com/5-DSI-TOUCH-A.htm) |
+| [ESP32-P4-WIFI6-DB-POE-ETH-7-DSI-TOUCH-A_Factory_20261202.bin](ESP32-P4-WIFI6-DB-POE-ETH-7-DSI-TOUCH-A_Factory_20261202.bin) | Factory demo firmware for [7-DSI-TOUCH-A](https://www.waveshare.com/7-DSI-TOUCH-A.htm) |
 | [ESP32-P4-WIFI6-DB-POE-ETH-8-DSI-TOUCH-A_Factory_20261117.bin](ESP32-P4-WIFI6-DB-POE-ETH-8-DSI-TOUCH-A_Factory_20261117.bin) | Factory demo firmware for [8-DSI-TOUCH-A](https://www.waveshare.com/8-DSI-TOUCH-A.htm) |
 | [ESP32-P4-WIFI6-DB-POE-ETH_ESP32-C5-WIFI-STA_20261112.bin](ESP32-C5/ESP32-P4-WIFI6-DB-POE-ETH_ESP32-C5-WIFI-STA_20261112.bin) | ESP32-C5 Wi-Fi coprocessor firmware |
 
