@@ -137,19 +137,15 @@ lv_display_t *board_display_start(void)
         return s_display;
     }
 
-    ESP_RETURN_ON_FALSE(esp_board_manager_init_device_by_name(ESP_BOARD_DEVICE_NAME_DISPLAY_LCD) == ESP_OK, NULL, TAG,
-                        "Initialize display_lcd failed");
-
     // Keep the i2c_master reference for good so later devices do not tear the bus down.
     if (!s_i2c_master) {
         if (esp_board_periph_ref_handle(ESP_BOARD_PERIPH_NAME_I2C_MASTER, &s_i2c_master) != ESP_OK) {
             ESP_LOGE(TAG, "Initialize i2c_master failed");
-            esp_board_manager_deinit_device_by_name(ESP_BOARD_DEVICE_NAME_DISPLAY_LCD);
             return NULL;
         }
     }
 
-    // Retry the GT911 probe before continuing without touch.
+    // Probe touch before creating the panel and retry if the GT911 does not respond.
     esp_err_t touch_ret = ESP_FAIL;
     for (int attempt = 1; attempt <= BOARD_TOUCH_INIT_ATTEMPTS; attempt++) {
         touch_ret = esp_board_manager_init_device_by_name(ESP_BOARD_DEVICE_NAME_LCD_TOUCH);
@@ -163,6 +159,14 @@ lv_display_t *board_display_start(void)
         ESP_LOGW(TAG, "Initialize lcd_touch failed, continue without touch");
         board_i2c_scan();
     }
+    if (esp_board_manager_init_device_by_name(ESP_BOARD_DEVICE_NAME_DISPLAY_LCD) != ESP_OK) {
+        ESP_LOGE(TAG, "Initialize display_lcd failed");
+        if (touch_ok) {
+            esp_board_manager_deinit_device_by_name(ESP_BOARD_DEVICE_NAME_LCD_TOUCH);
+        }
+        return NULL;
+    }
+
     const bool backlight_ok = (board_backlight_init() == ESP_OK);
     if (!backlight_ok) {
         ESP_LOGW(TAG, "Initialize backlight failed, brightness control unavailable");
@@ -174,10 +178,10 @@ lv_display_t *board_display_start(void)
         if (backlight_ok) {
             esp_board_manager_deinit_device_by_name(ESP_BOARD_DEVICE_NAME_LCD_BRIGHTNESS);
         }
+        esp_board_manager_deinit_device_by_name(ESP_BOARD_DEVICE_NAME_DISPLAY_LCD);
         if (touch_ok) {
             esp_board_manager_deinit_device_by_name(ESP_BOARD_DEVICE_NAME_LCD_TOUCH);
         }
-        esp_board_manager_deinit_device_by_name(ESP_BOARD_DEVICE_NAME_DISPLAY_LCD);
         s_backlight = NULL;
         __atomic_store_n(&s_brightness, 0, __ATOMIC_RELAXED);
     }

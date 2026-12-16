@@ -112,6 +112,12 @@ esp_err_t app_touch_init(void)
                         TAG, "get lcd_touch config failed");
     s_touch_width = touch_config->touch_config.x_max;
     s_touch_height = touch_config->touch_config.y_max;
+    return ESP_OK;
+#endif
+}
+
+esp_err_t app_touch_start(void)
+{
     ESP_RETURN_ON_ERROR(app_lcd_get_resolution(&s_display_width, &s_display_height),
                         TAG, "get display resolution failed");
 
@@ -119,5 +125,4 @@ esp_err_t app_touch_init(void)
                                           CONFIG_TOUCH_TASK_PRIORITY, NULL);
     ESP_RETURN_ON_FALSE(task_created == pdPASS, ESP_ERR_NO_MEM, TAG, "create touch task failed");
     return ESP_OK;
-#endif
 }

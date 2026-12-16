@@ -26,6 +26,8 @@ void app_main(void)
         ESP_LOGE(TAG, "This test requires an RGB565 display configuration");
         return;
     }
+    // Initialize touch first so the panel and backlight can share its I2C bus.
+    ESP_ERROR_CHECK(esp_board_device_init("lcd_touch"));
     ESP_ERROR_CHECK(esp_board_device_init("display_lcd"));
     ESP_ERROR_CHECK(esp_board_device_get_handle("display_lcd", (void **)&display_handles));
     ESP_ERROR_CHECK(esp_board_device_init("lcd_brightness"));

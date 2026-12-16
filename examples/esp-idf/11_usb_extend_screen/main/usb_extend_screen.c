@@ -20,9 +20,12 @@ void app_main(void)
 {
     ESP_LOGI(TAG, "USB extend screen example");
     ESP_ERROR_CHECK(esp_board_manager_print_board_info());
+#if CONFIG_HID_TOUCH_ENABLE
+    ESP_ERROR_CHECK(app_touch_init());
+#endif
     ESP_ERROR_CHECK(app_lcd_init());
     ESP_ERROR_CHECK(app_usb_init());
 #if CONFIG_HID_TOUCH_ENABLE
-    ESP_ERROR_CHECK(app_touch_init());
+    ESP_ERROR_CHECK(app_touch_start());
 #endif
 }

@@ -189,9 +189,9 @@ static void render_pin_view(size_t index, int level)
     }
 
     if (s_monitor.output_enabled) {
-        lv_obj_add_flag(view->card, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_clickable(view->card, true);
     } else {
-        lv_obj_clear_flag(view->card, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_clickable(view->card, false);
     }
 }
 
@@ -199,14 +199,20 @@ static void update_pin_view(size_t index, bool track_transition)
 {
     gpio_monitor_pin_view_t *view = &s_monitor.views[index];
     int level = gpio_get_level(s_monitor.pins[index].gpio_num);
+    bool level_changed = view->level_initialized && level != view->last_level;
+
+    if (level_changed) {
+        const gpio_monitor_pin_config_t *pin = &s_monitor.pins[index];
+        ESP_LOGI(TAG, "GPIO%d state changed: %d", pin->gpio_num, level);
+    }
 
     if (track_transition) {
         /* Skip the LVGL re-render when the level hasn't changed since the last
          * periodic tick; re-formatting the label and re-styling the card for
          * every idle pin every refresh_period_ms is pure wasted CPU. */
-        bool level_changed = !view->level_initialized || level != view->last_level;
+        bool needs_render = !view->level_initialized || level != view->last_level;
         detect_transition(view, level);
-        if (!level_changed) {
+        if (!needs_render) {
             return;
         }
     } else {
@@ -330,7 +336,7 @@ static void reset_all_gpios(void)
 
 static void style_card(lv_obj_t *card)
 {
-    lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(card, false);
     lv_obj_set_style_radius(card, CARD_RADIUS, 0);
     lv_obj_set_style_border_width(card, 1, 0);
     lv_obj_set_style_border_color(card, lv_color_hex(COLOR_BORDER), 0);
@@ -345,7 +351,7 @@ static lv_obj_t *create_header(lv_obj_t *screen, int32_t width, int32_t height)
         return NULL;
     }
     lv_obj_set_size(header, width, height);
-    lv_obj_clear_flag(header, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(header, false);
     lv_obj_set_style_radius(header, 0, 0);
     lv_obj_set_style_border_width(header, 0, 0);
     lv_obj_set_style_bg_color(header, lv_color_hex(COLOR_BG_HEADER), 0);
@@ -425,7 +431,7 @@ static lv_obj_t *create_grid_container(lv_obj_t *screen, int32_t screen_width, i
     }
     lv_obj_set_pos(grid, 0, y);
     lv_obj_set_size(grid, screen_width, height);
-    lv_obj_add_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(grid, true);
     lv_obj_set_scroll_dir(grid, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(grid, LV_SCROLLBAR_MODE_AUTO);
     lv_obj_set_style_radius(grid, 0, 0);
@@ -456,7 +462,7 @@ static esp_err_t create_pin_cards(lv_obj_t *grid, int32_t screen_width,
     if (!content) {
         return ESP_ERR_NO_MEM;
     }
-    lv_obj_clear_flag(content, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scrollable(content, false);
     lv_obj_set_pos(content, 0, 0);
     lv_obj_set_size(content, screen_width, content_h > grid_height ? content_h : grid_height);
     lv_obj_set_style_radius(content, 0, 0);
@@ -482,7 +488,7 @@ static esp_err_t create_pin_cards(lv_obj_t *grid, int32_t screen_width,
         lv_obj_set_pos(view->card, GRID_PADDING + col * (cell_w + GRID_GAP), GRID_PADDING + row * (cell_h + GRID_GAP));
         lv_obj_set_size(view->card, cell_w, cell_h);
         style_card(view->card);
-        lv_obj_add_flag(view->card, LV_OBJ_FLAG_CHECKABLE);
+        lv_obj_set_checkable(view->card, true);
         lv_obj_set_style_bg_color(view->card, lv_color_hex(COLOR_BG_LEVEL_HIGH), LV_PART_MAIN | LV_STATE_CHECKED);
 
         view->label = lv_label_create(view->card);

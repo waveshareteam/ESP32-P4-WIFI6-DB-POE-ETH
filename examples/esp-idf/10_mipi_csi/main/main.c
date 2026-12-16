@@ -3,13 +3,11 @@
  *
  * SPDX-License-Identifier: CC0-1.0
  */
-#include <string.h>
 #include <stdlib.h>
 
 #include "esp_err.h"
 #include "esp_log.h"
 #include "esp_check.h"
-#include "esp_cache.h"
 #include "esp_heap_caps.h"
 #include "esp_private/esp_cache_private.h"
 #include "esp_timer.h"
@@ -21,6 +19,7 @@
 #include "dev_lcd_touch.h"
 #include "dev_camera.h"
 #include "lcd_brightness.h"
+#include "gen_board_device_custom.h"
 #include "esp_lv_adapter.h"
 
 #define ALIGN_UP(num, align) (((num) + ((align) - 1)) & ~((align) - 1))
@@ -39,26 +38,57 @@ static ppa_client_handle_t ppa_srm_handle = NULL;
 static size_t data_cache_line_size = 0;
 
 static lv_display_t *s_display;
+static void *s_pending_backlight;
 static uint16_t s_display_width;
 static uint16_t s_display_height;
 static bool dummy_draw_enabled = true;
 static bool dummy_mode_delay_flag = false;
 
-static void calc_ppa_input_offset(uint32_t src_w, uint32_t src_h,
-                                  uint32_t dst_w, uint32_t dst_h,
-                                  uint32_t *offset_x, uint32_t *offset_y)
+static bool configure_preview_crop(ppa_srm_oper_config_t *config)
 {
-    *offset_x = (src_w > dst_w) ? (src_w - dst_w) / 2 : 0;
-    *offset_y = (src_h > dst_h) ? (src_h - dst_h) / 2 : 0;
+    // ESP32-P4 PPA truncates scale factors to eight integer and four fractional bits.
+    const uint32_t scale_unit = 16;
+    const uint32_t max_scale = 256 * scale_unit;
+    const uint32_t target_w = config->out.pic_w * scale_unit;
+    const uint32_t target_h = config->out.pic_h * scale_unit;
+    const uint32_t src_w = config->in.pic_w;
+    const uint32_t src_h = config->in.pic_h;
+    if (src_w == 0 || src_h == 0 || target_w == 0 || target_h == 0) {
+        return false;
+    }
 
-    if ((*offset_x + dst_w) > src_w)
-    {
-        *offset_x = 0;
+    const uint32_t min_scale_x = (target_w + src_w - 1) / src_w;
+    const uint32_t min_scale_y = (target_h + src_h - 1) / src_h;
+    const uint32_t min_scale = min_scale_x > min_scale_y ? min_scale_x : min_scale_y;
+    for (uint32_t scale = min_scale; scale < max_scale; scale++) {
+        const uint32_t crop_w = (target_w + scale - 1) / scale;
+        const uint32_t crop_h = (target_h + scale - 1) / scale;
+        if (crop_w * scale / scale_unit != config->out.pic_w ||
+            crop_h * scale / scale_unit != config->out.pic_h) {
+            continue;
+        }
+
+        config->in.block_w = crop_w;
+        config->in.block_h = crop_h;
+        config->in.block_offset_x = (src_w - crop_w) / 2;
+        config->in.block_offset_y = (src_h - crop_h) / 2;
+        config->scale_x = (float)scale / scale_unit;
+        config->scale_y = config->scale_x;
+        return true;
     }
-    if ((*offset_y + dst_h) > src_h)
-    {
-        *offset_y = 0;
-    }
+    return false;
+}
+
+static esp_err_t init_preview_backlight(void)
+{
+    const dev_custom_lcd_brightness_config_t *board_config = NULL;
+    ESP_RETURN_ON_ERROR(esp_board_device_get_config("lcd_brightness", (void **)&board_config),
+                        TAG, "Get backlight configuration failed");
+    dev_custom_lcd_brightness_config_t config = *board_config;
+    config.default_percent = 0;
+    ESP_RETURN_ON_ERROR(esp_board_device_override_config("lcd_brightness", &config, sizeof(config)),
+                        TAG, "Override backlight configuration failed");
+    return esp_board_device_init("lcd_brightness");
 }
 
 static esp_err_t display_start(void)
@@ -79,15 +109,7 @@ static esp_err_t display_start(void)
         ret = ret != ESP_OK ? ret : ESP_ERR_NOT_SUPPORTED;
         goto cleanup;
     }
-    ret = esp_board_device_init("display_lcd");
-    if (ret != ESP_OK) {
-        goto cleanup;
-    }
-    display_initialized = true;
-    ret = esp_board_device_get_handle("display_lcd", (void **)&display_handles);
-    if (ret != ESP_OK || display_handles == NULL) {
-        goto cleanup;
-    }
+    // Initialize touch first so the panel and backlight can share its I2C bus.
     ret = esp_board_device_init("lcd_touch");
     if (ret != ESP_OK) {
         goto cleanup;
@@ -97,7 +119,16 @@ static esp_err_t display_start(void)
     if (ret != ESP_OK || touch_handles == NULL) {
         goto cleanup;
     }
-    ret = esp_board_device_init("lcd_brightness");
+    ret = esp_board_device_init("display_lcd");
+    if (ret != ESP_OK) {
+        goto cleanup;
+    }
+    display_initialized = true;
+    ret = esp_board_device_get_handle("display_lcd", (void **)&display_handles);
+    if (ret != ESP_OK || display_handles == NULL) {
+        goto cleanup;
+    }
+    ret = init_preview_backlight();
     if (ret != ESP_OK) {
         goto cleanup;
     }
@@ -131,15 +162,12 @@ static esp_err_t display_start(void)
     if (ret != ESP_OK) {
         goto cleanup;
     }
-    ret = esp_custom_lcd_brightness_set(brightness, 100);
-    if (ret != ESP_OK) {
-        goto cleanup;
-    }
     ret = esp_lv_adapter_set_dummy_draw(display, true);
     if (ret != ESP_OK) {
         goto cleanup;
     }
     s_display = display;
+    s_pending_backlight = brightness;
     s_display_width = display_config->lcd_width;
     s_display_height = display_config->lcd_height;
     return ESP_OK;
@@ -158,11 +186,11 @@ cleanup:
     if (brightness_initialized) {
         esp_board_device_deinit("lcd_brightness");
     }
-    if (touch_initialized) {
-        esp_board_device_deinit("lcd_touch");
-    }
     if (display_initialized) {
         esp_board_device_deinit("display_lcd");
+    }
+    if (touch_initialized) {
+        esp_board_device_deinit("lcd_touch");
     }
     return ret != ESP_OK ? ret : ESP_FAIL;
 }
@@ -247,57 +275,16 @@ static void camera_video_frame_operation(
     const uint32_t display_width = s_display_width;
     const uint32_t display_height = s_display_height;
 
-    if (display_height == 0)
-    {
-        ESP_LOGE(TAG, "Display height is zero!");
-        return;
-    }
-
-    uint32_t in_offset_x = 0;
-    uint32_t in_offset_y = 0;
-    calc_ppa_input_offset(camera_buf_hes, camera_buf_ves,
-                          display_width, display_height,
-                          &in_offset_x, &in_offset_y);
-
-    uint32_t in_block_w = (camera_buf_hes > display_width) ? display_width : camera_buf_hes;
-    uint32_t in_block_h = (camera_buf_ves > display_height) ? display_height : camera_buf_ves;
-    const uint32_t draw_w = in_block_w;
-    const uint32_t draw_h = in_block_h;
     const size_t bytes_per_pixel = APP_VIDEO_FMT == APP_VIDEO_FMT_RGB565 ? 2 : 3;
     const size_t frame_buffer_size = ALIGN_UP(display_width * display_height * bytes_per_pixel,
                                               data_cache_line_size);
-
-    void *lcd_frame_buffer = esp_lv_adapter_dummy_draw_get_free_buf(s_display);
-    if (lcd_frame_buffer == NULL)
-    {
-        ESP_LOGE(TAG, "No free LCD frame buffer");
-        return;
-    }
-
-    if (draw_w < display_width || draw_h < display_height)
-    {
-        memset(lcd_frame_buffer, 0, frame_buffer_size);
-        esp_err_t cache_ret = esp_cache_msync(lcd_frame_buffer,
-                                              frame_buffer_size,
-                                              ESP_CACHE_MSYNC_FLAG_DIR_C2M);
-        if (cache_ret != ESP_OK)
-        {
-            ESP_LOGE(TAG, "LCD frame buffer cache sync failed: %s", esp_err_to_name(cache_ret));
-            return;
-        }
-    }
 
     ppa_srm_oper_config_t srm_config = {
         .in.buffer = camera_buf,
         .in.pic_w = camera_buf_hes,
         .in.pic_h = camera_buf_ves,
-        .in.block_w = in_block_w,
-        .in.block_h = in_block_h,
-        .in.block_offset_x = in_offset_x,
-        .in.block_offset_y = in_offset_y,
         .in.srm_cm = APP_VIDEO_FMT == APP_VIDEO_FMT_RGB565 ? PPA_SRM_COLOR_MODE_RGB565 : PPA_SRM_COLOR_MODE_RGB888,
 
-        .out.buffer = lcd_frame_buffer,
         .out.buffer_size = frame_buffer_size,
         .out.pic_w = display_width,
         .out.pic_h = display_height,
@@ -306,14 +293,25 @@ static void camera_video_frame_operation(
         .out.srm_cm = APP_VIDEO_FMT == APP_VIDEO_FMT_RGB565 ? PPA_SRM_COLOR_MODE_RGB565 : PPA_SRM_COLOR_MODE_RGB888,
 
         .rotation_angle = PPA_SRM_ROTATION_ANGLE_0,
-        .scale_x = 1,
-        .scale_y = 1,
         .mirror_x = 0,
-        .mirror_y = 0,
+        // Flip after demosaicing to preserve the sensor mode's Bayer order.
+        .mirror_y = 1,
         .rgb_swap = 0,
         .byte_swap = 0,
         .mode = PPA_TRANS_MODE_BLOCKING,
     };
+
+    if (!configure_preview_crop(&srm_config)) {
+        ESP_LOGE(TAG, "Cannot scale camera frame to fit the LCD");
+        return;
+    }
+
+    void *lcd_frame_buffer = esp_lv_adapter_dummy_draw_get_free_buf(s_display);
+    if (lcd_frame_buffer == NULL) {
+        ESP_LOGE(TAG, "No free LCD frame buffer");
+        return;
+    }
+    srm_config.out.buffer = lcd_frame_buffer;
 
     esp_err_t ret = ppa_do_scale_rotate_mirror(ppa_srm_handle, &srm_config);
     if (ret != ESP_OK)
@@ -329,6 +327,14 @@ static void camera_video_frame_operation(
         if (ret != ESP_OK)
         {
             ESP_LOGE(TAG, "Dummy draw flush failed: %s", esp_err_to_name(ret));
+            return;
+        }
+        if (s_pending_backlight != NULL) {
+            ret = esp_custom_lcd_brightness_set(s_pending_backlight, 100);
+            if (ret != ESP_OK) {
+                ESP_LOGE(TAG, "Enable preview backlight failed: %s", esp_err_to_name(ret));
+            }
+            s_pending_backlight = NULL;
         }
     }
 }

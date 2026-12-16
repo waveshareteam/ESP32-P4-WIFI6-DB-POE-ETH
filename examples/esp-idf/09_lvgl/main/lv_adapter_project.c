@@ -25,15 +25,7 @@ void app_main(void)
     if (ret != ESP_OK || display_config == NULL) {
         goto cleanup;
     }
-    ret = esp_board_device_init("display_lcd");
-    if (ret != ESP_OK) {
-        goto cleanup;
-    }
-    display_initialized = true;
-    ret = esp_board_device_get_handle("display_lcd", (void **)&display_handles);
-    if (ret != ESP_OK || display_handles == NULL) {
-        goto cleanup;
-    }
+    // Initialize touch first so the panel and backlight can share its I2C bus.
     ret = esp_board_device_init("lcd_touch");
     if (ret != ESP_OK) {
         goto cleanup;
@@ -41,6 +33,15 @@ void app_main(void)
     touch_initialized = true;
     ret = esp_board_device_get_handle("lcd_touch", (void **)&touch_handles);
     if (ret != ESP_OK || touch_handles == NULL) {
+        goto cleanup;
+    }
+    ret = esp_board_device_init("display_lcd");
+    if (ret != ESP_OK) {
+        goto cleanup;
+    }
+    display_initialized = true;
+    ret = esp_board_device_get_handle("display_lcd", (void **)&display_handles);
+    if (ret != ESP_OK || display_handles == NULL) {
         goto cleanup;
     }
     ret = esp_board_device_init("lcd_brightness");
@@ -104,10 +105,10 @@ cleanup:
     if (brightness_initialized) {
         esp_board_device_deinit("lcd_brightness");
     }
-    if (touch_initialized) {
-        esp_board_device_deinit("lcd_touch");
-    }
     if (display_initialized) {
         esp_board_device_deinit("display_lcd");
+    }
+    if (touch_initialized) {
+        esp_board_device_deinit("lcd_touch");
     }
 }

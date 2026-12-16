@@ -11,7 +11,9 @@
 #include "esp_event.h"
 #include "esp_eth.h"
 #include "esp_netif.h"
+#include "esp_check.h"
 #include "ethernet_init.h"
+#include "lwip/ip4_addr.h"
 #include "esp_vfs_fat.h"
 #include "cmd_system.h"
 #include "cmd_ethernet.h"
@@ -24,7 +26,18 @@ static const char *TAG = "eth_example";
 
 static esp_eth_handle_t s_eth_handle;
 
-static SemaphoreHandle_t ip_got_sem;
+static esp_err_t set_static_ethernet_ip(esp_netif_t *netif)
+{
+    esp_netif_ip_info_t ip_info = {0};
+    IP4_ADDR(&ip_info.ip, 192, 168, 9, 241);
+    IP4_ADDR(&ip_info.netmask, 255, 255, 252, 0);
+    IP4_ADDR(&ip_info.gw, 0, 0, 0, 0);
+    ESP_RETURN_ON_ERROR(esp_netif_dhcpc_stop(netif), TAG, "stop DHCP client");
+    ESP_RETURN_ON_ERROR(esp_netif_set_ip_info(netif, &ip_info), TAG, "set static IP");
+    ESP_LOGI(TAG, "Using static Ethernet IP: " IPSTR ", netmask " IPSTR,
+             IP2STR(&ip_info.ip), IP2STR(&ip_info.netmask));
+    return ESP_OK;
+}
 
 #if CONFIG_EXAMPLE_STORE_HISTORY
 
@@ -46,20 +59,8 @@ static void initialize_filesystem(void)
 }
 #endif // CONFIG_EXAMPLE_STORE_HISTORY
 
-static void got_ip_event_handler(void *arg, esp_event_base_t event_base,
-                                 int32_t event_id, void *event_data)
-{
-    xSemaphoreGive(ip_got_sem);
-}
-
 void init_ethernet_and_netif(void)
 {
-    ip_got_sem = xSemaphoreCreateBinary();
-    if (ip_got_sem == NULL) {
-        ESP_LOGE(TAG, "Failed to create semaphore");
-        return;
-    }
-
     ESP_ERROR_CHECK(esp_event_loop_create_default());
 
     ESP_ERROR_CHECK(esp_board_device_init("ethernet"));
@@ -78,13 +79,10 @@ void init_ethernet_and_netif(void)
     ESP_ERROR_CHECK(eth_glue != NULL ? ESP_OK : ESP_ERR_NO_MEM);
     ESP_ERROR_CHECK(esp_netif_attach(eth_netif, eth_glue));
 
-    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_GOT_IP, &got_ip_event_handler, NULL));
+    ESP_ERROR_CHECK(set_static_ethernet_ip(eth_netif));
 
     ESP_ERROR_CHECK(esp_eth_start(s_eth_handle));
-
-    if (xSemaphoreTake(ip_got_sem, portMAX_DELAY) != pdTRUE) {
-        ESP_LOGE(TAG, "Timeout waiting for ETH IP");
-    }
+    ESP_LOGI(TAG, "Static IP mode ready; DHCP is disabled");
 }
 
 void app_main(void)

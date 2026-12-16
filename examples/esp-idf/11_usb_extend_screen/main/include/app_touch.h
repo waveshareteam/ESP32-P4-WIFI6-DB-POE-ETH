@@ -12,6 +12,7 @@ extern "C" {
 #endif
 
 esp_err_t app_touch_init(void);
+esp_err_t app_touch_start(void);
 
 #ifdef __cplusplus
 }

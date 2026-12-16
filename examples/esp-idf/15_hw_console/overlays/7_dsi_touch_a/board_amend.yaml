@@ -1,0 +1,6 @@
+version: "1.0"
+description: "Waveshare 7-DSI-TOUCH-A (ILI9881C 720x1280 MIPI-DSI + GT911 touch) overlay for ESP32-P4-WIFI6-DB-POE-ETH"
+
+apply:
+  - panel.yaml
+  - lcd_mipi_dsi.c

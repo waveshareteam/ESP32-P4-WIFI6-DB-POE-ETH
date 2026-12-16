@@ -43,7 +43,7 @@ static const gpio_num_t s_header_gpios[] = {
     GPIO_NUM_2, GPIO_NUM_3, GPIO_NUM_4, GPIO_NUM_5, GPIO_NUM_20,
     GPIO_NUM_21, GPIO_NUM_22, GPIO_NUM_23, GPIO_NUM_24, GPIO_NUM_25,
     GPIO_NUM_26, GPIO_NUM_27, GPIO_NUM_32, GPIO_NUM_33, GPIO_NUM_36,
-    GPIO_NUM_45, GPIO_NUM_46, GPIO_NUM_47, GPIO_NUM_48, GPIO_NUM_53,
+    GPIO_NUM_46, GPIO_NUM_47, GPIO_NUM_48,
 };
 
 static gpio_monitor_pin_config_t s_gpio_pins[GPIO_NUM_MAX];
@@ -97,15 +97,7 @@ void app_main(void)
     if (ret != ESP_OK || display_config == NULL) {
         goto cleanup;
     }
-    ret = esp_board_device_init("display_lcd");
-    if (ret != ESP_OK) {
-        goto cleanup;
-    }
-    display_initialized = true;
-    ret = esp_board_device_get_handle("display_lcd", (void **)&display_handles);
-    if (ret != ESP_OK || display_handles == NULL) {
-        goto cleanup;
-    }
+    // Initialize touch first so the panel and backlight can share its I2C bus.
     ret = esp_board_device_init("lcd_touch");
     if (ret != ESP_OK) {
         goto cleanup;
@@ -113,6 +105,15 @@ void app_main(void)
     touch_initialized = true;
     ret = esp_board_device_get_handle("lcd_touch", (void **)&touch_handles);
     if (ret != ESP_OK || touch_handles == NULL) {
+        goto cleanup;
+    }
+    ret = esp_board_device_init("display_lcd");
+    if (ret != ESP_OK) {
+        goto cleanup;
+    }
+    display_initialized = true;
+    ret = esp_board_device_get_handle("display_lcd", (void **)&display_handles);
+    if (ret != ESP_OK || display_handles == NULL) {
         goto cleanup;
     }
     ret = esp_board_device_init("lcd_brightness");
@@ -178,10 +179,10 @@ cleanup:
     if (brightness_initialized) {
         esp_board_device_deinit("lcd_brightness");
     }
-    if (touch_initialized) {
-        esp_board_device_deinit("lcd_touch");
-    }
     if (display_initialized) {
         esp_board_device_deinit("display_lcd");
+    }
+    if (touch_initialized) {
+        esp_board_device_deinit("lcd_touch");
     }
 }
