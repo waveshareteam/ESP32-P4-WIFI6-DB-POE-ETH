@@ -72,7 +72,7 @@ void prepareTransparentObject(lv_obj_t *object)
     lv_obj_set_style_border_width(object, 0, LV_PART_MAIN);
     lv_obj_set_style_pad_all(object, 0, LV_PART_MAIN);
     lv_obj_clear_flag(object, LV_OBJ_FLAG_SCROLLABLE);
-    // Only the explicit tap targets below are clickable.
+    // Let touches on decorations reach the root.
     lv_obj_clear_flag(object, LV_OBJ_FLAG_CLICKABLE);
 }
 
@@ -231,13 +231,10 @@ bool XiaozhiUi::create(
         LV_PART_MAIN
     );
 
-    // The emoji, photo preview, or activation code shown in its place is the tap target.
+    // One target covers the whole conversation, including the emoji and subtitles.
     if (_action_callback) {
-        lv_obj_t *tap_targets[] = {_emoji_box, _photo_box, _activation_box};
-        for (lv_obj_t *target : tap_targets) {
-            lv_obj_add_flag(target, LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_add_event_cb(target, tapCallback, LV_EVENT_CLICKED, this);
-        }
+        lv_obj_add_flag(_root, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(_root, tapCallback, LV_EVENT_SHORT_CLICKED, this);
     }
 
     // The reply text sits directly below the emoji.
@@ -503,6 +500,10 @@ void XiaozhiUi::releaseTextFont()
 
 void XiaozhiUi::tapCallback(lv_event_t *event)
 {
+    lv_indev_t *input = lv_event_get_indev(event);
+    if (input && lv_indev_get_gesture_dir(input) != LV_DIR_NONE) {
+        return; // Leave swipe navigation to Brookesia.
+    }
     auto *ui = static_cast<XiaozhiUi *>(lv_event_get_user_data(event));
     if (ui && ui->_action_callback) {
         ui->_action_callback(ui->_action_context);

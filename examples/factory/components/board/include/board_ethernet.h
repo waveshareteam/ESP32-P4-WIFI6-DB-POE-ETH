@@ -19,6 +19,12 @@ typedef struct {
     bool link_up;
 } board_ethernet_info_t;
 
+// BOOT shares GPIO35 with RMII TXD1. Returns false while the pin belongs to Ethernet.
+bool board_boot_button_read(bool *pressed);
+
+// Physical link only. Safe to read from the UI without querying the PHY or DHCP.
+bool board_ethernet_link_up(void);
+
 esp_err_t board_ethernet_init(void);
 esp_err_t board_ethernet_deinit(void);
 esp_err_t board_ethernet_get_info(board_ethernet_info_t *info);

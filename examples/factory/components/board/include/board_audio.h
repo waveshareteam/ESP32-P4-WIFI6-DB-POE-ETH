@@ -25,10 +25,11 @@ extern "C" {
 /* ES8311 microphone input gain in dB. */
 #define CODEC_DEFAULT_ADC_VOLUME            (24.0)
 #define CODEC_DEFAULT_CHANNEL               (2)
-#define CODEC_VOICE_INPUT_CHANNELS          (1)
+#define CODEC_VOICE_INPUT_CHANNELS          (2)
 #define CODEC_DEFAULT_VOLUME                (80)
 
 #define BOARD_MIC1_CHANNEL_INDEX                   (0)
+#define BOARD_ECHO_REF_CHANNEL_INDEX               (1)
 
 /** Maximum number of microphone labels in the board configuration. */
 #define BOARD_MIC_MAX_NUM                          (4)
@@ -133,10 +134,9 @@ esp_err_t board_codec_dev_resume(void);
 esp_err_t board_codec_set_fs(uint32_t rate, uint32_t bits_cfg, i2s_slot_mode_t ch);
 
 /**
- * @brief Configure full-duplex voice audio with STD output and TDM input.
+ * @brief Configure full-duplex I2S audio.
  *
- * Output is stereo and input is the ES8311 single microphone. The board has
- * no hardware echo-reference channel.
+ * The ES8311 returns the microphone in the left slot and DAC reference in the right.
  *
  * @param rate Shared physical sample rate
  * @param bits_cfg Bits per sample

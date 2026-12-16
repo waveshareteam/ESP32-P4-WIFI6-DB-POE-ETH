@@ -15,6 +15,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "esp_board_manager_includes.h"
+#include "esp_board_device.h"
 
 #include "board_audio.h"
 #include "board_audio_internal.h"
@@ -207,12 +208,26 @@ static esp_err_t board_i2s_tx_underrun_cb_register(void)
     return enable_ret;
 }
 
+// Both logical devices configure the same ES8311, including register 0x44.
+// Override each descriptor before init so either open order keeps ADCL + DACR.
+static esp_err_t enable_codec_reference(const char *name)
+{
+    dev_audio_codec_config_t *config = NULL;
+    ESP_RETURN_ON_ERROR(esp_board_manager_get_device_config(name, (void **)&config), TAG, "Read %s config", name);
+    ESP_RETURN_ON_FALSE(config, ESP_ERR_INVALID_STATE, TAG, "Missing %s config", name);
+    dev_audio_codec_config_t local = *config;
+    local.codec_dac_cfg.ref_enable = true;
+    return esp_board_device_override_config(name, &local, sizeof(local));
+}
+
 static esp_err_t board_audio_devices_init(void)
 {
     dev_audio_codec_handles_t *dac = NULL;
     dev_audio_codec_handles_t *adc = NULL;
     esp_err_t ret = ESP_OK;
 
+    ESP_RETURN_ON_ERROR(enable_codec_reference(ESP_BOARD_DEVICE_NAME_AUDIO_DAC), TAG, "Configure DAC reference");
+    ESP_RETURN_ON_ERROR(enable_codec_reference(ESP_BOARD_DEVICE_NAME_AUDIO_ADC), TAG, "Configure ADC reference");
     ESP_GOTO_ON_ERROR(esp_board_manager_init_device_by_name(ESP_BOARD_DEVICE_NAME_AUDIO_DAC), fail, TAG, "Initialize audio_dac failed");
     ESP_GOTO_ON_ERROR(esp_board_manager_init_device_by_name(ESP_BOARD_DEVICE_NAME_AUDIO_ADC), fail, TAG, "Initialize audio_adc failed");
     ESP_GOTO_ON_ERROR(esp_board_manager_get_device_handle(ESP_BOARD_DEVICE_NAME_AUDIO_DAC, (void **)&dac), fail, TAG, "Get audio_dac handle failed");
@@ -352,7 +367,8 @@ esp_err_t board_audio_get_mic_layout(board_mic_layout_t *layout)
         .mic_channel_index = {BOARD_MIC1_CHANNEL_INDEX},
         .mic_label = {"FC"},
         .mic_mask = 1,
-        .echo_ref_channel_index = -1,
+        .echo_ref_channel_index = BOARD_ECHO_REF_CHANNEL_INDEX,
+        .echo_ref_mask = 1U << BOARD_ECHO_REF_CHANNEL_INDEX,
     };
     return ESP_OK;
 }
@@ -377,7 +393,7 @@ esp_err_t board_codec_set_voice_fs(uint32_t rate, uint32_t bits_cfg)
     esp_codec_dev_sample_info_t input_fs = {
         .sample_rate = rate,
         .channel = CODEC_VOICE_INPUT_CHANNELS,
-        .channel_mask = 1,
+        .channel_mask = (1U << BOARD_MIC1_CHANNEL_INDEX) | (1U << BOARD_ECHO_REF_CHANNEL_INDEX),
         .bits_per_sample = bits_cfg,
     };
 
@@ -398,6 +414,10 @@ esp_err_t board_codec_set_voice_fs(uint32_t rate, uint32_t bits_cfg)
     if (ret != ESP_OK) {
         (void)board_codec_dev_stop();
     } else {
+        int route = 0;
+        if (esp_codec_dev_read_reg(record_dev_handle, 0x44, &route) == ESP_OK) {
+            ESP_LOGI(TAG, "ES8311 REG44=0x%02x (expected ADCL + DACR: 0x58)", route);
+        }
         audio_capture_rate = rate;
         audio_capture_bits = bits_cfg;
         audio_capture_open = true;

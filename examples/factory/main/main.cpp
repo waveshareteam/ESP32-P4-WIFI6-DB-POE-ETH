@@ -263,7 +263,7 @@ extern "C" void app_main(void)
     {
         LvLockGuard gui_guard;
 
-        /* Create a timer to update the clock */
+        /* Refresh the clock and network indicators on the LVGL task. */
         lv_timer_t *status_timer = lv_timer_create([](lv_timer_t *t) {
             static StatusBar::WifiState last_wifi_state = static_cast<StatusBar::WifiState>(-1);
             time_t now;
@@ -288,6 +288,17 @@ extern "C" void app_main(void)
                     "Refresh status bar failed"
                 );
                 last_wifi_state = wifi_state;
+            }
+
+            // The RJ45 icon starts hidden and follows link transitions, even before DHCP.
+            static bool ethernet_shown = false;
+            const bool link_up = board_ethernet_link_up();
+            if (link_up != ethernet_shown) {
+                ESP_UTILS_CHECK_FALSE_EXIT(
+                    phone->getDisplay().getStatusBar()->setEthernetIconState(link_up),
+                    "Refresh Ethernet icon failed"
+                );
+                ethernet_shown = link_up;
             }
         }, 1000, phone);
         ESP_UTILS_CHECK_NULL_EXIT(status_timer, "Create status timer failed");

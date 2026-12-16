@@ -85,6 +85,7 @@ private:
         ActionPressed,
         AnnounceActivation,
         WakeWord,
+        SpeechInterruption,
         TransportConnected,
         TransportDisconnected,
         ChannelOpened,
@@ -130,12 +131,16 @@ private:
     static constexpr int INPUT_TASK_STACK_SIZE = 6 * 1024;
     static constexpr int ENCODER_TASK_STACK_SIZE = 40 * 1024;
     static constexpr int PLAYBACK_TASK_STACK_SIZE = 24 * 1024;
-    static constexpr size_t AFE_INPUT_CHANNELS = 1;
+    static constexpr size_t AFE_INPUT_CHANNELS = 2;
 
     static XiaozhiApp *_instance;
 
     lv_obj_t *_page_root = nullptr;
     lv_timer_t *_ui_timer = nullptr;
+    uint32_t _last_ui_refresh = 0;
+    uint32_t _boot_change_tick = 0;
+    bool _boot_pressed = false;
+    bool _boot_armed = false;
     XiaozhiUi *_ui = nullptr;
     XiaozhiActivationClient *_activation_client = nullptr;
     XiaozhiActivationPrompt *_activation_prompt = nullptr;
@@ -192,6 +197,7 @@ private:
     std::atomic<uint32_t> _input_pcm_peak{0};
     std::atomic<uint32_t> _input_pcm_mean_abs{0};
     std::atomic<bool> _accept_playback{false};
+    std::atomic<bool> _discard_interrupted_tts{false};
     std::atomic<bool> _tts_stop_pending{false};
     std::atomic<bool> _playback_busy{false};
     std::atomic<bool> _drain_event_posted{false};
@@ -245,6 +251,7 @@ private:
     void createUi();
     void destroyUi();
     void refreshUi();
+    void pollBootButton();
     void setState(State state);
     void setError(esp_err_t error, const char *source);
     void setChatMessage(XiaozhiClient::TextRole role, const char *text);
@@ -272,17 +279,17 @@ private:
 
     bool ensureAudioReady();
     void shutdownAudio();
-    bool setAudioModes(bool wake_word, bool voice);
+    bool setAudioModes(bool wake_word, bool voice, bool replay_speech = false);
     bool enterReadyAudioMode();
     esp_err_t sendWakeWordPcm();
     void finishPreroll(esp_err_t result);
     bool configureDecoder(uint16_t sample_rate, uint16_t frame_duration_ms);
     esp_err_t openAudioChannel();
     esp_err_t startAutoStopTurn(const char *wake_word = nullptr);
-    bool startListening(ListenMode mode, const char *wake_word = nullptr);
+    bool startListening(ListenMode mode, const char *wake_word = nullptr, bool replay_speech = false);
     void finishListening();
     esp_err_t stopUplink(bool notify_server);
-    void cancelManualConversation();
+    void cancelConversation();
     void closeChannel(bool abort_speaking);
     void resetChannelState();
     void handlePlaybackDrained();

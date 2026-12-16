@@ -79,7 +79,7 @@ The default configuration targets `10.1-DSI-TOUCH-A` (800 × 1280) — skip this
 
 ### 3. Build and flash
 
-Replace `PORT` with your serial port (e.g. `COM3` on Windows, `/dev/ttyUSB0` on Linux):
+Replace `PORT` with your serial port (e.g. `COMx` on Windows, `/dev/ttyUSBx` on Linux):
 
 ```sh
 # Build
@@ -99,14 +99,20 @@ idf.py -p PORT erase-flash flash monitor
 idf.py -p PORT app-flash monitor
 ```
 
+When upgrading an existing AIChats build, select `vadnet1 medium` under ESP Speech Recognition in `idf.py menuconfig`. Rebuild and run `idf.py -p PORT flash` to update both the speech models and the app. The log line `Speech detector: vadnet1_medium` confirms VADNet selection.
+
 ## App usage
+
+The RJ45 icon next to Wi-Fi appears while the Ethernet link is up, including while DHCP is pending. Open Ethernet to check the IPv4 address. The icon conveys no information about PoE power.
 
 ### AIChats / Xiaozhi
 
 1. Connect WLAN in Settings or plug in Ethernet.
 2. Open AIChats; on first use it displays and announces an activation code.
 3. Add the device in the [Xiaozhi control panel](https://xiaozhi.me) with the activation code.
-4. Once in standby, say the wake phrase (default: "Ni Hao Xiao Zhi").
+4. In standby, say “Ni Hao Xiao Zhi” or tap the chat screen to start listening. Tap while Xiaozhi is listening, processing or speaking to end the conversation and return to standby.
+5. During a reply, speak directly to interrupt and continue talking. AIChats uses the ES8311 playback reference for echo cancellation and checks for speech locally before resuming the microphone uplink.
+6. With the Ethernet cable unplugged and AIChats in the foreground, a single BOOT press also wakes or interrupts Xiaozhi. BOOT shares GPIO35 with Ethernet TXD1. Use the screen when the cable is connected to avoid disrupting transmissions.
 
 - **Troubleshooting**: If logs show `No speech model found` or `contains no compatible models`, rebuild and run a full `flash`. If Wi-Fi fails to initialize, verify the ESP32-C5 coprocessor firmware is compatible (prebuilt binary in [`firmware/ESP32-C5/`](../../firmware/ESP32-C5/)).
 - **UI language**: Switch under `idf.py menuconfig` → `Xiaozhi Application` → `Local UI language` (firmware text only; strings in `components/XiaozhiApp/XiaozhiLocalization.*`).

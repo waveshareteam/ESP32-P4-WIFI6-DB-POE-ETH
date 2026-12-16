@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <cstdlib>
 #include <utility>
 
 #include "esp_heap_caps.h"
@@ -24,7 +25,11 @@ constexpr char TAG[] = "XiaozhiAudio";
 // at a normal distance reaches only about -45 dBFS, too quiet for the server ASR;
 // 4.0 adds about 12 dB.
 constexpr float AFE_OUTPUT_LINEAR_GAIN = 4.0f;
-constexpr char AFE_INPUT_FORMAT[] = "M";
+constexpr char AFE_INPUT_FORMAT[] = "MR";
+constexpr size_t SAMPLE_RATE = XiaozhiAudioProcessor::SAMPLE_RATE;
+// Include VAD onset, confirmation and short gaps between syllables.
+constexpr size_t PREROLL_SAMPLES = SAMPLE_RATE * 600 / 1000;
+static_assert(SAMPLE_RATE == XiaozhiBargeIn::RATE);
 static_assert(
     sizeof(AFE_INPUT_FORMAT) - 1 == XiaozhiAudioProcessor::INPUT_CHANNELS,
     "AFE input format must describe every fed channel"
@@ -237,6 +242,7 @@ bool XiaozhiAudioProcessor::feed(
         return false;
     }
 
+    checkReference(interleaved_pcm, frame_count);
     const size_t sample_count = frame_count * INPUT_CHANNELS;
     input_buffer_.insert(
         input_buffer_.end(),
@@ -317,7 +323,7 @@ bool XiaozhiAudioProcessor::setWakeWordStrict(bool strict)
     return true;
 }
 
-bool XiaozhiAudioProcessor::enableVoiceProcessing(bool enable)
+bool XiaozhiAudioProcessor::enableVoiceProcessing(bool enable, bool replay_speech)
 {
     SemaphoreLock afe_lock(afe_mutex_);
     if (!afe_lock || !ready_.load() || shutting_down_.load() || !event_group_ ||
@@ -327,6 +333,7 @@ bool XiaozhiAudioProcessor::enableVoiceProcessing(bool enable)
 
     EventBits_t bits = xEventGroupGetBits(event_group_);
     bool enabled = (bits & EVENT_VOICE_ENABLED) != 0;
+    replay_speech_.store(enable && replay_speech);
     if (enabled == enable) {
         return true;
     }
@@ -358,7 +365,7 @@ size_t XiaozhiAudioProcessor::getFeedFrames() const
     return feed_frames_.load();
 }
 
-bool XiaozhiAudioProcessor::takeWakeWordPcm(std::vector<int16_t> &pcm)
+bool XiaozhiAudioProcessor::takeWakeWordPcm(std::vector<int16_t> &pcm, size_t limit)
 {
     SemaphoreLock output_lock(output_mutex_);
     if (!output_lock || wake_word_cache_.empty() ||
@@ -368,6 +375,7 @@ bool XiaozhiAudioProcessor::takeWakeWordPcm(std::vector<int16_t> &pcm)
     }
 
     const size_t capacity = wake_word_cache_.size();
+    wake_word_cache_size_ = std::min(wake_word_cache_size_, limit);
     const size_t oldest =
         (wake_word_cache_write_ + capacity - wake_word_cache_size_) % capacity;
     pcm.resize(wake_word_cache_size_);
@@ -388,6 +396,14 @@ bool XiaozhiAudioProcessor::takeWakeWordPcm(std::vector<int16_t> &pcm)
     wake_word_cache_size_ = 0;
     wake_word_cache_write_ = 0;
     return true;
+}
+
+void XiaozhiAudioProcessor::setBargeInCallback(BargeInCallback callback)
+{
+    SemaphoreLock lock(callback_mutex_);
+    if (lock) {
+        barge_in_callback_ = std::move(callback);
+    }
 }
 
 void XiaozhiAudioProcessor::setWakeWordCallback(WakeWordCallback callback)
@@ -480,21 +496,27 @@ bool XiaozhiAudioProcessor::createAfe()
 
     char *vad_model = esp_srmodel_filter(models_, ESP_VADN_PREFIX, nullptr);
     afe_config_t *config =
-        afe_config_init(AFE_INPUT_FORMAT, models_, AFE_TYPE_SR, AFE_MODE_LOW_COST);
+        afe_config_init(AFE_INPUT_FORMAT, models_, AFE_TYPE_FD, AFE_MODE_LOW_COST);
     if (!config) {
         ESP_LOGE(TAG, "Failed to create AFE configuration");
         return false;
     }
 
-    // This board has one microphone and no hardware echo reference.
-    config->aec_init = false;
+    config->aec_init = true;
+    config->aec_mode = AEC_MODE_FD_LOW_COST;
+    config->aec_filter_length = 4;
+    config->output_playback_channel = false;
     config->se_init = false;
     config->ns_init = false;
     config->vad_init = true;
-    config->vad_mode = VAD_MODE_0;
+    config->vad_mode = vad_model ? VAD_MODE_1 : VAD_MODE_2;
+    config->vad_min_speech_ms = vad_model ? 128 : 64;
+    config->vad_mute_playback = false;
     config->vad_min_noise_ms = 100;
     if (vad_model) {
         config->vad_model_name = vad_model;
+    } else {
+        ESP_LOGW(TAG, "VADNet missing from model partition, falling back to WebRTC VAD");
     }
     config->wakenet_init = true;
     config->wakenet_model_name = wakenet_model;
@@ -502,6 +524,12 @@ bool XiaozhiAudioProcessor::createAfe()
     config->afe_linear_gain = AFE_OUTPUT_LINEAR_GAIN;
     config->memory_alloc_mode = AFE_MEMORY_ALLOC_MORE_PSRAM;
 
+    if (!afe_config_check(config) || !config->aec_init || !config->vad_init ||
+            !config->wakenet_init) {
+        ESP_LOGE(TAG, "Incompatible AEC/VAD/WakeNet configuration");
+        afe_config_free(config);
+        return false;
+    }
     afe_iface_ = esp_afe_handle_from_config(config);
     if (afe_iface_) {
         afe_data_ = afe_iface_->create_from_config(config);
@@ -516,6 +544,11 @@ bool XiaozhiAudioProcessor::createAfe()
     }
 
     afe_iface_->disable_wakenet(afe_data_);
+    if (afe_iface_->get_feed_channel_num(afe_data_) != INPUT_CHANNELS ||
+            afe_iface_->get_fetch_channel_num(afe_data_) != 1) {
+        ESP_LOGE(TAG, "Expected MR input and mono AFE output");
+        return false;
+    }
     feed_frames_.store(static_cast<size_t>(afe_iface_->get_feed_chunksize(afe_data_)));
     if (feed_frames_.load() == 0) {
         ESP_LOGE(TAG, "AFE returned an invalid feed size");
@@ -529,6 +562,7 @@ bool XiaozhiAudioProcessor::createAfe()
     wake_word_cache_.assign(WAKE_WORD_CACHE_SAMPLES, 0);
     wake_word_cache_size_ = 0;
     wake_word_cache_write_ = 0;
+    ESP_LOGI(TAG, "Speech detector: %s", vad_model ? vad_model : "WebRTC VAD");
     afe_iface_->print_pipeline(afe_data_);
     return true;
 }
@@ -559,6 +593,13 @@ void XiaozhiAudioProcessor::releaseResources()
         event_group_ = nullptr;
     }
 
+    playback_turn_.store(0);
+    reference_turn_.store(0);
+    input_turn_ = detection_turn_ = 0;
+    reference_samples_ = checked_samples_ = replay_samples_ = 0;
+    echo_.resetReference();
+    gate_ = {};
+    replay_speech_.store(false);
     wake_words_.clear();
     wakenet_model_name_.clear();
     input_buffer_.clear();
@@ -634,14 +675,11 @@ void XiaozhiAudioProcessor::cacheWakeWordPcm(
         std::min(capacity, wake_word_cache_size_ + samples);
 }
 
-void XiaozhiAudioProcessor::handlePcm(const afe_fetch_result_t *result)
+void XiaozhiAudioProcessor::handlePcm(const int16_t *pcm, size_t sample_count)
 {
-    if (!result || !result->data || result->data_size <= 0 || !event_group_) {
+    if (!pcm || !event_group_) {
         return;
     }
-
-    const size_t sample_count =
-        static_cast<size_t>(result->data_size) / sizeof(int16_t);
     size_t input_offset = 0;
     while (input_offset < sample_count) {
         bool frame_ready = false;
@@ -656,8 +694,8 @@ void XiaozhiAudioProcessor::handlePcm(const afe_fetch_result_t *result)
             size_t copy_count = std::min(required, sample_count - input_offset);
             output_buffer_.insert(
                 output_buffer_.end(),
-                result->data + input_offset,
-                result->data + input_offset + copy_count
+                pcm + input_offset,
+                pcm + input_offset + copy_count
             );
             input_offset += copy_count;
 
@@ -680,13 +718,131 @@ void XiaozhiAudioProcessor::handlePcm(const afe_fetch_result_t *result)
     }
 }
 
+void XiaozhiAudioProcessor::checkReference(const int16_t *pcm, size_t frames)
+{
+    const uint32_t turn = playback_turn_.load();
+    if (!turn) {
+        return;
+    }
+    {
+        SemaphoreLock lock(output_mutex_);
+        if (!lock) {
+            return;
+        }
+        if (input_turn_ != turn) {
+            input_turn_ = turn;
+            reference_samples_ = checked_samples_ = 0;
+            echo_.resetReference();
+        }
+        echo_.append(pcm, frames);
+    }
+    if (reference_turn_.load() == turn) {
+        return;
+    }
+    // Silence or a duplicated microphone must never arm natural interruption.
+    int mic_peak = 0, ref_peak = 0;
+    for (size_t i = 0; i < frames; ++i) {
+        const int mic = pcm[2 * i], ref = pcm[2 * i + 1];
+        mic_peak = std::max(mic_peak, std::abs(mic));
+        ref_peak = std::max(ref_peak, std::abs(ref));
+        if (std::abs(ref) >= 64 && std::abs(mic - ref) >= 32) {
+            ++reference_samples_;
+        }
+    }
+    checked_samples_ += frames;
+    if (reference_samples_ >= SAMPLE_RATE / 50) {
+        ESP_LOGI(TAG, "AEC reference active: mic_peak=%d ref_peak=%d", mic_peak, ref_peak);
+        reference_turn_.store(turn);
+    } else if (checked_samples_ >= SAMPLE_RATE && checked_samples_ - frames < SAMPLE_RATE) {
+        ESP_LOGW(TAG, "No distinct DAC reference yet; voice interruption not armed");
+    }
+}
+
+bool XiaozhiAudioProcessor::detectInterruption(const afe_fetch_result_t *result)
+{
+    const uint32_t turn = playback_turn_.load();
+    // The control task can switch modes after fetch() took its event snapshot.
+    // Preserve this last cached frame for the first voice callback.
+    if (replay_speech_.load() && replay_samples_ && result->data_size > 0) {
+        replay_samples_ = std::min(WAKE_WORD_CACHE_SAMPLES,
+                                   replay_samples_ + result->data_size / sizeof(int16_t));
+        return true;
+    }
+    if (detection_turn_ != turn) {
+        detection_turn_ = turn;
+        gate_ = {};
+        replay_samples_ = 0;
+    }
+    if (!turn || reference_turn_.load() != turn || !result->data || result->data_size <= 0) {
+        return false;
+    }
+    const size_t count = result->data_size / sizeof(int16_t);
+    if (replay_samples_) {
+        // Continue caching speech while the control task stops TTS and opens the uplink.
+        replay_samples_ = std::min(WAKE_WORD_CACHE_SAMPLES, replay_samples_ + count);
+        return true;
+    }
+    if (result->wakeup_state == WAKENET_DETECTED) {
+        return false;
+    }
+    uint32_t sum = 0;
+    for (size_t i = 0; i < count; ++i) {
+        sum += std::abs(static_cast<int>(result->data[i]));
+    }
+    const uint32_t mean = sum / count;
+    const bool warming = gate_.elapsed < XiaozhiBargeIn::GUARD;
+    if (!gate_.update(result->vad_state == VAD_SPEECH, mean, result->data, count)) {
+        if (gate_.rejection != XiaozhiBargeIn::Rejection::None) {
+            ESP_LOGI(TAG, "Barge-in rejected: %s",
+                     gate_.rejection == XiaozhiBargeIn::Rejection::Impact ? "impact" : "insufficient voicing");
+        }
+        if (warming && gate_.elapsed >= XiaozhiBargeIn::GUARD) {
+            ESP_LOGI(TAG, "AEC guard complete: residual=%u threshold=%u",
+                     static_cast<unsigned>(gate_.startup_sum / gate_.elapsed),
+                     static_cast<unsigned>(gate_.level));
+        }
+        return false;
+    }
+
+    size_t length = 0;
+    {
+        SemaphoreLock lock(output_mutex_);
+        if (!lock || input_turn_ != turn ||
+                wake_word_cache_size_ < XiaozhiEchoCheck::WINDOW * XiaozhiEchoCheck::DECIMATION) {
+            return false;
+        }
+        length = echo_.capture(wake_word_cache_.data(), wake_word_cache_.size(), wake_word_cache_write_);
+    }
+    const float score = echo_.score(length);
+    if (score >= XiaozhiEchoCheck::ECHO_SCORE) {
+        ESP_LOGI(TAG, "AEC echo rejected: mean=%u corr2_pct=%u",
+                 static_cast<unsigned>(mean), static_cast<unsigned>(score * 100));
+        return false;
+    }
+    BargeInCallback callback;
+    {
+        SemaphoreLock lock(callback_mutex_);
+        if (lock) {
+            callback = barge_in_callback_;
+        }
+    }
+    if (callback && playback_turn_.load() == turn && callback(turn)) {
+        replay_samples_ = PREROLL_SAMPLES;
+        ESP_LOGI(TAG, "AEC speech interruption: mean=%u threshold=%u corr2_pct=%u",
+                 static_cast<unsigned>(mean), static_cast<unsigned>(gate_.level),
+                 static_cast<unsigned>(score * 100));
+        return true;
+    }
+    return false;
+}
+
 void XiaozhiAudioProcessor::handleWakeWord(const afe_fetch_result_t *result)
 {
     if (!result || !event_group_) {
         return;
     }
     cacheWakeWordPcm(result);
-    if (result->wakeup_state != WAKENET_DETECTED) {
+    if (detectInterruption(result) || result->wakeup_state != WAKENET_DETECTED) {
         return;
     }
 
@@ -736,7 +892,17 @@ void XiaozhiAudioProcessor::handleVoice(const afe_fetch_result_t *result)
             callback(speaking);
         }
     }
-    handlePcm(result);
+    if (replay_speech_.exchange(false) && replay_samples_) {
+        std::vector<int16_t> history;
+        if (takeWakeWordPcm(history, replay_samples_)) {
+            ESP_LOGI(TAG, "AEC replay: %u ms", static_cast<unsigned>(history.size() * 1000 / SAMPLE_RATE));
+            handlePcm(history.data(), history.size());
+        }
+        replay_samples_ = 0;
+    }
+    if (result->data_size > 0) {
+        handlePcm(result->data, result->data_size / sizeof(int16_t));
+    }
 }
 
 void XiaozhiAudioProcessor::processingLoop()
@@ -764,7 +930,7 @@ void XiaozhiAudioProcessor::processingLoop()
         const bool wake_word_enabled =
             (bits & EVENT_WAKE_WORD_ENABLED) != 0;
         const bool voice_enabled = (bits & EVENT_VOICE_ENABLED) != 0;
-        if (wake_word_enabled) {
+        if (wake_word_enabled && !voice_enabled) {
             handleWakeWord(result);
         }
         if (voice_enabled) {

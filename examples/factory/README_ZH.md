@@ -79,7 +79,7 @@ idf.py set-target esp32p4
 
 ### 3. 编译并烧录
 
-将下方 `PORT` 替换为实际串口号（如 Windows 为 `COM3`，Linux 为 `/dev/ttyUSB0`）：
+将下方 `PORT` 替换为实际串口号（如 Windows 为 `COMx`，Linux 为 `/dev/ttyUSBx`）：
 
 ```sh
 # 编译
@@ -99,14 +99,20 @@ idf.py -p PORT erase-flash flash monitor
 idf.py -p PORT app-flash monitor
 ```
 
+升级旧版 AIChats 时，请在 `idf.py menuconfig` 的 ESP Speech Recognition 中选择 `vadnet1 medium`，重新构建并用 `idf.py -p PORT flash` 同时更新语音模型和应用。串口日志 `Speech detector: vadnet1_medium` 表示已选择 VADNet。
+
 ## 应用使用说明
+
+有线链路建立后，状态栏的 Wi-Fi 图标旁会显示网口图标，断开后自动隐藏。等待 DHCP 分配地址时也会显示。请在 Ethernet 应用中查看 IPv4 地址。网口图标仅表示链路状态，无法据此判断 PoE 供电。
 
 ### AIChats / 小智
 
 1. 在 Settings 中连接 Wi-Fi 或插上网线。
 2. 打开 AIChats，首次使用会显示并播报激活码。
 3. 在[小智控制台](https://xiaozhi.me)添加设备并输入激活码。
-4. 进入待机后说出唤醒词（默认“你好小智”）。
+4. 待机时说出唤醒词（默认“你好小智”），或轻点对话界面开始聆听。聆听、处理或播报时，轻点对话界面可结束本轮对话并返回待机。
+5. 播报时可直接开口打断并继续提问。AIChats 利用 ES8311 播放参考信号消除回声，在本地检测到人声后恢复语音上传。
+6. 未接网线时，在 AIChats 前台短按一次 BOOT 也可唤醒或打断。BOOT 与以太网 TXD1 共用 GPIO35，接入网线时请使用屏幕操作，避免干扰以太网发送。
 
 - **常见问题**：若日志提示 `No speech model found` 或 `contains no compatible models`，重新编译并执行完整 `flash` 即可；若 Wi-Fi 无法初始化，请确认 ESP32-C5 协处理器固件版本兼容（预编译包见 [`firmware/ESP32-C5/`](../../firmware/ESP32-C5/)）。
 - **界面语言**：可在 `idf.py menuconfig` → `Xiaozhi Application` → `Local UI language` 切换（仅影响固件本地文案，文本位于 `components/XiaozhiApp/XiaozhiLocalization.*`）。

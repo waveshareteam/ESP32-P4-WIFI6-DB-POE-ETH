@@ -46,8 +46,9 @@ constexpr uint32_t TRANSPORT_RECONNECT_FALLBACK_MS = 10000;
 constexpr uint32_t ACTIVATION_RETRY_INTERVAL_MS = 3000;
 constexpr uint32_t ACTIVATION_RETRY_MAX_MS = 10000;
 constexpr int64_t PHOTO_DISPLAY_DURATION_US = 5 * 1000 * 1000;
-// Raw GPIO35 boot-button wake is intentionally disabled on ESP32-P4-WIFI6-DB-POE-ETH:
-// GPIO35 is Ethernet RMII TXD1 on this board and no dedicated boot button is defined in board YAML.
+constexpr uint32_t BOOT_POLL_MS = 15;
+constexpr uint32_t BOOT_DEBOUNCE_MS = 30;
+constexpr uint32_t UI_REFRESH_MS = 100;
 constexpr uint32_t CHAT_SAMPLE_RATE = 16000;
 constexpr uint32_t DEVICE_AUDIO_SAMPLE_RATE = CODEC_VOICE_SAMPLE_RATE;
 constexpr uint32_t CHAT_FRAME_DURATION_MS = 60;
@@ -70,16 +71,19 @@ constexpr size_t PCM_QUEUE_LENGTH = 40;
 // TtsStart event switches playback on. 40 x 60 ms frames hold 2.4 s, kept in PSRAM.
 constexpr size_t PLAYBACK_QUEUE_LENGTH = 40;
 constexpr size_t DEVICE_INPUT_CHANNELS = CODEC_VOICE_INPUT_CHANNELS;
-// The AFE receives the board's single microphone channel.
+// The AFE consumes microphone and playback reference in MR order.
 constexpr size_t AFE_INPUT_SLOTS[] = {
     BOARD_MIC1_CHANNEL_INDEX,
+    BOARD_ECHO_REF_CHANNEL_INDEX,
 };
 static_assert(
     sizeof(AFE_INPUT_SLOTS) / sizeof(AFE_INPUT_SLOTS[0]) == XiaozhiAudioProcessor::INPUT_CHANNELS,
     "Xiaozhi AFE input must match the microphone layout"
 );
 static_assert(
-    BOARD_MIC1_CHANNEL_INDEX < DEVICE_INPUT_CHANNELS,
+    BOARD_MIC1_CHANNEL_INDEX < DEVICE_INPUT_CHANNELS &&
+    BOARD_ECHO_REF_CHANNEL_INDEX < DEVICE_INPUT_CHANNELS &&
+    BOARD_ECHO_REF_CHANNEL_INDEX != BOARD_MIC1_CHANNEL_INDEX,
     "AFE input slot is outside the capture frame"
 );
 constexpr size_t INPUT_READ_FRAMES = DEVICE_AUDIO_SAMPLE_RATE / 100;
@@ -673,6 +677,8 @@ bool XiaozhiApp::resume()
         _activation_client->resetCancel();
     }
     if (_ui_timer) {
+        _boot_armed = false;
+        _boot_change_tick = lv_tick_get();
         lv_timer_resume(_ui_timer);
     }
     updateNetworkState();
@@ -707,7 +713,9 @@ void XiaozhiApp::createUi()
         destroyUi();
         return;
     }
-    _ui_timer = lv_timer_create(uiTimerCallback, 100, this);
+    _boot_armed = false;
+    _last_ui_refresh = _boot_change_tick = lv_tick_get();
+    _ui_timer = lv_timer_create(uiTimerCallback, BOOT_POLL_MS, this);
     refreshUi();
 }
 
@@ -1226,17 +1234,55 @@ void XiaozhiApp::handleControlEvent(const ControlEvent &event)
         }
         break;
     }
-    case ControlEventType::ActionPressed:
-        if (_state.load() == State::ActivationRequired) {
-            announceActivation(true);
-        } else if (_state.load() == State::Ready) {
-            startListening(ListenMode::AutoStop);
+    case ControlEventType::ActionPressed: {
+        if (!_visible.load()) {
+            break;
         }
-        // Taps during a turn are ignored; only the wake word interrupts.
+        // Preserve the user's intent even if playback ends while the action is queued.
+        const State state = _state.load();
+        const State pressed_in = static_cast<State>(event.value);
+        const auto in_conversation = [](State s) {
+            return s == State::Listening || s == State::Processing || s == State::Speaking;
+        };
+        if (pressed_in == State::ActivationRequired && state == State::ActivationRequired) {
+            announceActivation(true);
+        } else if (pressed_in == State::Ready && state == State::Ready) {
+            startListening(ListenMode::AutoStop);
+        } else if (in_conversation(pressed_in) && in_conversation(state)) {
+            ESP_UTILS_LOGI("Conversation stopped by touch or BOOT");
+            cancelConversation();
+        }
         break;
+    }
     case ControlEventType::AnnounceActivation:
         announceActivation(true);
         break;
+    case ControlEventType::SpeechInterruption: {
+        XiaozhiClient *protocol = _protocol.load();
+        if (!_visible.load() || _state.load() != State::Speaking ||
+                _channel_state.load() != ChannelState::Open || !protocol) {
+            break;
+        }
+        ESP_UTILS_LOGI("TTS interrupt source=local_speech");
+        // Do not let a late TTS start reopen the old reply during the handoff.
+        _discard_interrupted_tts.store(true);
+        // Stop local playback immediately, even if the network is slow.
+        _accept_playback.store(false);
+        _tts_stop_pending.store(false);
+        esp_err_t ret = ESP_ERR_INVALID_STATE;
+        if (_audio_tx_mutex && xSemaphoreTake(_audio_tx_mutex, portMAX_DELAY) == pdTRUE) {
+            ret = protocol->sendAbortSpeaking(XiaozhiClient::AbortReason::None);
+            xSemaphoreGive(_audio_tx_mutex);
+        }
+        if (ret != ESP_OK) {
+            ESP_UTILS_LOGW("Speech interruption abort failed: 0x%x", static_cast<unsigned>(ret));
+            cancelConversation();
+        } else if (!startListening(ListenMode::AutoStop, nullptr, true) &&
+                   _state.load() == State::Speaking) {
+            cancelConversation();
+        }
+        break;
+    }
     case ControlEventType::WakeWord:
     {
         const State state = _state.load();
@@ -1246,6 +1292,7 @@ void XiaozhiApp::handleControlEvent(const ControlEvent &event)
         } else if (_visible.load() && state == State::Speaking &&
                    _channel_state.load() == ChannelState::Open &&
                    protocol) {
+            ESP_UTILS_LOGI("TTS interrupt source=wake_word");
             esp_err_t abort_ret = ESP_ERR_INVALID_STATE;
             if (_audio_tx_mutex &&
                     xSemaphoreTake(_audio_tx_mutex, portMAX_DELAY) == pdTRUE) {
@@ -1401,6 +1448,7 @@ void XiaozhiApp::handleControlEvent(const ControlEvent &event)
             }
             if (_audio_processor) {
                 (void)_audio_processor->setWakeWordStrict(true);
+                _audio_processor->setPlaybackTurn(_turn_generation.load());
             }
             if (!_tts_active) {
                 _playback_packets_dropped.store(0);
@@ -1733,7 +1781,8 @@ bool XiaozhiApp::prepareChat()
             return;
         }
         (void)text;
-        if (state == XiaozhiClient::TtsState::SentenceStart) {
+        if (_discard_interrupted_tts.load() ||
+                state == XiaozhiClient::TtsState::SentenceStart) {
             return;
         }
         ControlEvent event = {};
@@ -1961,9 +2010,20 @@ bool XiaozhiApp::ensureAudioReady()
         shutdownAudio();
         return false;
     }
+    _audio_processor->setBargeInCallback([this](uint32_t turn) {
+        if (!_visible.load() || _state.load() != State::Speaking ||
+                _channel_state.load() != ChannelState::Open || turn != _turn_generation.load()) {
+            return false;
+        }
+        ControlEvent event = {};
+        event.type = ControlEventType::SpeechInterruption;
+        event.turn_generation = turn;
+        return postControlEvent(event);
+    });
     _audio_processor->setWakeWordCallback([this](const std::string &word) {
         ControlEvent event = {};
         event.type = ControlEventType::WakeWord;
+        event.turn_generation = _turn_generation.load();
         copyString(event.text, sizeof(event.text), word.c_str());
         if (!postControlEvent(event)) {
             ESP_UTILS_LOGW("Dropped Xiaozhi wake-word control event");
@@ -2184,8 +2244,22 @@ void XiaozhiApp::shutdownAudio()
     (void)board_codec_dev_stop();
 }
 
-bool XiaozhiApp::setAudioModes(bool wake_word, bool voice)
+bool XiaozhiApp::setAudioModes(bool wake_word, bool voice, bool replay_speech)
 {
+    if (replay_speech && voice && !wake_word && _audio_processor && _audio_processor->isReady()) {
+        // After sending listen/start, keep capture and the AEC filters
+        // running, and open the queue before the fetch task replays its history.
+        _voice_enabled.store(true);
+        _uplink_ready.store(true);
+        if (_audio_processor->enableVoiceProcessing(true, true) &&
+                _audio_processor->enableWakeWord(false)) {
+            _audio_processor->setPlaybackTurn(0);
+            (void)_audio_processor->setWakeWordStrict(false);
+            return true;
+        }
+        setAudioModes(false, false);
+        return false;
+    }
     _capture_enabled.store(false);
     _input_resampler_reset_requested.store(true);
     _uplink_ready.store(false);
@@ -2193,6 +2267,7 @@ bool XiaozhiApp::setAudioModes(bool wake_word, bool voice)
     _voice_enabled.store(false);
     bool success = !wake_word && !voice;
     if (_audio_processor && _audio_processor->isReady()) {
+        _audio_processor->setPlaybackTurn(0);
         bool voice_ok = _audio_processor->enableVoiceProcessing(voice);
         bool wake_word_ok = _audio_processor->enableWakeWord(wake_word);
         // Only TtsStart raises the threshold, after this call, for the playback it starts.
@@ -2509,7 +2584,7 @@ esp_err_t XiaozhiApp::startAutoStopTurn(const char *wake_word)
     return ret;
 }
 
-bool XiaozhiApp::startListening(ListenMode mode, const char *wake_word)
+bool XiaozhiApp::startListening(ListenMode mode, const char *wake_word, bool replay_speech)
 {
     auto restore_audio = [this]() {
         const bool can_capture =
@@ -2608,7 +2683,7 @@ bool XiaozhiApp::startListening(ListenMode mode, const char *wake_word)
     if (_pcm_queue) {
         xQueueReset(_pcm_queue);
     }
-    if (!setAudioModes(false, true)) {
+    if (!setAudioModes(false, true, replay_speech)) {
         closeChannel(true);
         shutdownAudio();
         setError(ESP_FAIL, "Enable Xiaozhi voice processing");
@@ -2620,7 +2695,7 @@ bool XiaozhiApp::startListening(ListenMode mode, const char *wake_word)
     ESP_UTILS_LOGI(
         "Listening started (mode=%s, source=%s)",
         auto_stop_mode ? "auto" : "manual",
-        wake_word && wake_word[0] ? "wake" : "button"
+        replay_speech ? "speech" : (wake_word && wake_word[0] ? "wake" : "button")
     );
     return true;
 }
@@ -2664,10 +2739,17 @@ esp_err_t XiaozhiApp::stopUplink(bool notify_server)
     return ret;
 }
 
-void XiaozhiApp::cancelManualConversation()
+void XiaozhiApp::cancelConversation()
 {
+    // A final reply may still be playing after the server disconnected.
+    const bool reconnect = _restart_transport_after_playback.load();
     closeChannel(true);
-    clearConversationUi();
+    if (reconnect) {
+        destroyChat();
+        setState(_network_ready.load() ? State::Connecting : State::NetworkRequired);
+        schedulePrepare(0);
+        return;
+    }
     setState(State::Ready);
     enterReadyAudioMode();
 }
@@ -2703,6 +2785,7 @@ void XiaozhiApp::closeChannel(bool abort_speaking)
 
 void XiaozhiApp::resetChannelState()
 {
+    _discard_interrupted_tts.store(false);
     _uplink_ready.store(false);
     _channel_state.store(ChannelState::Closed);
     _accept_playback.store(false);
@@ -3109,6 +3192,7 @@ void XiaozhiApp::encodeAudio()
             }
             uint32_t sent = _opus_packets_sent.fetch_add(1) + 1;
             if (sent == 1) {
+                _discard_interrupted_tts.store(false);
                 _uplink_started_tick.store(0);
                 ESP_UTILS_LOGI(
                     "Sent Opus packet #%lu (%d bytes)",
@@ -3465,10 +3549,39 @@ void XiaozhiApp::ipEventHandler(
     }
 }
 
+void XiaozhiApp::pollBootButton()
+{
+    bool pressed = false;
+    if (!board_boot_button_read(&pressed)) {
+        _boot_armed = false;
+        _boot_change_tick = lv_tick_get();
+        return;
+    }
+    if (pressed != _boot_pressed) {
+        _boot_pressed = pressed;
+        _boot_change_tick = lv_tick_get();
+        return;
+    }
+    if (lv_tick_elaps(_boot_change_tick) < BOOT_DEBOUNCE_MS) {
+        return;
+    }
+    if (!pressed) {
+        _boot_armed = true;
+    } else if (_boot_armed) {
+        _boot_armed = false; // Require a stable release before accepting another press.
+        uiActionCallback(this);
+    }
+}
+
 void XiaozhiApp::uiTimerCallback(lv_timer_t *timer)
 {
     auto *instance = static_cast<XiaozhiApp *>(lv_timer_get_user_data(timer));
-    if (instance) {
+    if (!instance || !instance->_visible.load()) {
+        return;
+    }
+    instance->pollBootButton();
+    if (lv_tick_elaps(instance->_last_ui_refresh) >= UI_REFRESH_MS) {
+        instance->_last_ui_refresh = lv_tick_get();
         instance->refreshUi();
     }
 }
@@ -3476,11 +3589,13 @@ void XiaozhiApp::uiTimerCallback(lv_timer_t *timer)
 void XiaozhiApp::uiActionCallback(void *context)
 {
     auto *instance = static_cast<XiaozhiApp *>(context);
-    if (!instance) {
+    if (!instance || !instance->_visible.load()) {
         return;
     }
     ControlEvent event = {};
     event.type = ControlEventType::ActionPressed;
+    event.value = static_cast<int32_t>(instance->_state.load());
+    event.chat_generation = instance->_chat_generation.load();
     instance->postControlEvent(event);
 }
 
