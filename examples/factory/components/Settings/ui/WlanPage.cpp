@@ -144,8 +144,7 @@ namespace esp_brookesia::apps
         destroyUi();
         memset(wifi_pwd, 0, sizeof(wifi_pwd));
         memset(&previous_profile, 0, sizeof(previous_profile));
-        ui_state = UiState::Off;
-        scan_deferred = false;
+        setUiState(UiState::Off);
         return true;
     }
 
@@ -305,6 +304,15 @@ namespace esp_brookesia::apps
     void WlanPage::setUiState(UiState state)
     {
         ui_state = state;
+        if (state == UiState::Scanning || state == UiState::Off) {
+            // Reopen, refresh and re-enable must all start with an empty Available WLAN section.
+            ap_list.clear();
+            scan_failed = false;
+            std::lock_guard<std::mutex> lock(shared_mutex);
+            ++scan_id;
+            scan_records.clear();
+            pending_events.fetch_and(~PENDING_SCAN_DONE);
+        }
         if (state != UiState::Scanning) {
             scan_deferred = false;
         }
@@ -415,7 +423,11 @@ namespace esp_brookesia::apps
                 lv_obj_remove_flag(conn_btn, LV_OBJ_FLAG_CLICKABLE);
                 addRowProgress(conn_btn, "Connecting...");
             } else {
-                lv_obj_add_event_cb(conn_btn, conn_btn_event_cb, LV_EVENT_CLICKED, this);
+                if (scanning) {
+                    lv_obj_remove_flag(conn_btn, LV_OBJ_FLAG_CLICKABLE);
+                } else {
+                    lv_obj_add_event_cb(conn_btn, conn_btn_event_cb, LV_EVENT_CLICKED, this);
+                }
                 if (link.state == BOARD_WIFI_LINK_GOT_IP) {
                     lv_obj_t *state_icon = lv_label_create(conn_btn);
                     lv_label_set_text(state_icon, LV_SYMBOL_OK);
@@ -427,15 +439,17 @@ namespace esp_brookesia::apps
             }
         }
 
-        available_text = settings_ui::add_section(list1, "Available WLAN", style_list_text);
-
-        // Previous results stay visible while a new scan runs, so say that one is in progress.
+        // Only the current link and the progress hint are meaningful until this scan finishes.
         if (scanning) {
             lv_obj_t *hint = lv_list_add_text(list1, scan_deferred ? "Waiting for connection to finish..." : "Scanning...");
             lv_obj_add_style(hint, &style_list_text, LV_PART_MAIN);
             wifi_btns.push_back(hint);
+            lv_obj_update_layout(list1);
+            lv_obj_scroll_to_y(list1, 0, LV_ANIM_OFF);
+            return;
         }
 
+        available_text = settings_ui::add_section(list1, "Available WLAN", style_list_text);
         size_t shown = 0;
         for (size_t i = 0; i < ap_list.size(); ++i) {
             const ApInfo &ap = ap_list[i];
@@ -456,8 +470,9 @@ namespace esp_brookesia::apps
             shown++;
         }
 
-        if (shown == 0 && !scanning) {
-            lv_obj_t *hint = lv_list_add_text(list1, connecting ? "Connecting to network..." : "No networks found");
+        if (shown == 0) {
+            const char *empty = scan_failed ? "Scan failed. Tap refresh to retry." : "No networks found";
+            lv_obj_t *hint = lv_list_add_text(list1, connecting ? "Connecting to network..." : empty);
             lv_obj_add_style(hint, &style_list_text, LV_PART_MAIN);
             wifi_btns.push_back(hint);
         }
@@ -634,10 +649,12 @@ namespace esp_brookesia::apps
         esp_wifi_service_scan_handle_t scan_handle = board_wifi_service_get_scan_handle();
         esp_err_t ret = ESP_ERR_INVALID_STATE;
         if (scan_handle != nullptr) {
-            ret = esp_wifi_service_scan_request(scan_handle, nullptr, wifi_scan_done_cb, this);
+            ret = esp_wifi_service_scan_request(scan_handle, nullptr, wifi_scan_done_cb,
+                                                reinterpret_cast<void *>(scan_id));
         }
         if (ret != ESP_OK) {
             ESP_UTILS_LOGW("Request Wi-Fi scan failed: %s", esp_err_to_name(ret));
+            scan_failed = true;
             if (ui_state == UiState::Scanning) {
                 setUiState(UiState::Idle);
             }
@@ -749,7 +766,8 @@ namespace esp_brookesia::apps
             records.swap(scan_records);
             scan_err = scan_error;
         }
-        if (scan_err != ESP_OK) {
+        scan_failed = scan_err != ESP_OK;
+        if (scan_failed) {
             ESP_UTILS_LOGW("Wi-Fi scan failed: %s", esp_err_to_name(scan_err));
         }
 
@@ -794,13 +812,9 @@ namespace esp_brookesia::apps
             rebuildList();
         }
 
-        if (events & PENDING_SCAN_DONE) {
+        if ((events & PENDING_SCAN_DONE) && ui_state == UiState::Scanning) {
             applyScanRecords();
-            if (ui_state == UiState::Scanning) {
-                setUiState(UiState::Idle);
-            } else if (ui_state == UiState::Idle) {
-                rebuildList();
-            }
+            setUiState(UiState::Idle);
         }
 
         if (ui_state == UiState::Connecting) {
@@ -881,21 +895,25 @@ namespace esp_brookesia::apps
     // Runs in the event loop task: copy the raw records only, the LVGL timer does the rest.
     void WlanPage::wifi_scan_done_cb(esp_err_t scan_err, uint16_t ap_count, const wifi_ap_record_t *ap_records, void *ctx)
     {
-        WlanPage *self = static_cast<WlanPage *>(ctx);
+        // The page is a singleton. The callback context identifies the scan, not the view.
+        WlanPage *self = _instance;
         if (self == nullptr) {
             return;
         }
 
         {
             std::lock_guard<std::mutex> lock(self->shared_mutex);
+            if (reinterpret_cast<uintptr_t>(ctx) != self->scan_id) {
+                return;
+            }
             self->scan_error = scan_err;
             if (scan_err == ESP_OK && ap_records != nullptr) {
                 self->scan_records.assign(ap_records, ap_records + ap_count);
             } else {
                 self->scan_records.clear();
             }
+            self->pending_events.fetch_or(PENDING_SCAN_DONE);
         }
-        self->pending_events.fetch_or(PENDING_SCAN_DONE);
     }
 
     void WlanPage::ui_timer_cb(lv_timer_t *timer)

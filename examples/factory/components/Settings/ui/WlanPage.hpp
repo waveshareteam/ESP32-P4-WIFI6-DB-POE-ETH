@@ -101,6 +101,8 @@ private:
     uint32_t connect_start_tick = 0;
     // A scan requested while the station is joining an AP; started once the attempt settles.
     bool scan_deferred = false;
+    bool scan_failed = false;
+    uintptr_t scan_id = 0;  // Reject callbacks already dispatched when the page was closed.
 
     // Shared with service callbacks.
     bool events_subscribed = false;
