@@ -18,10 +18,10 @@
 连接其他屏幕时，将下方的 `idf.py bmgr` 命令替换为匹配的显示 amendment，例如：
 
 ```bash
-idf.py bmgr -b esp32_p4_wifi6_db_poe_eth -a ../esp32_p4_dsi_overlay/7_dsi_touch_c
+idf.py bmgr -b esp32_p4_wifi6_db_poe_eth -a ../15_hw_console/overlays/7_dsi_touch_a
 ```
 
-可选项有 `5_dsi_touch_a`、`7_dsi_touch_c`、`8_dsi_touch_a`、`10_1_dsi_touch_a`。
+默认屏幕为 10.1-DSI-TOUCH-A。仓库提供 `7_dsi_touch_a`，使用 `5_dsi_touch_a` 或 `8_dsi_touch_a` 时需另行提供对应配置。
 
 ```bash
 idf.py set-target esp32p4

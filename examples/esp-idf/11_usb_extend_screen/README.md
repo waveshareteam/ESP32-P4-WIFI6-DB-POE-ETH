@@ -4,7 +4,7 @@
 
 The USB extended display example turns the ESP32-P4-WIFI6-DB-POE-ETH into a secondary display for Windows. Board peripherals are described and initialized by [ESP Board Manager](https://github.com/espressif/esp-board-manager).
 
-The example accesses the board peripherals by their Board Manager device names. It requires a landscape `display_lcd` device with an RGB565 or RGB888 framebuffer. Touch uses `lcd_touch`; USB audio uses `audio_dac` and `audio_adc`. The default Waveshare board definition configures an 800×1280 portrait panel, which this example does not support. Select a supported landscape display amendment with `-a` before building. Backlight control is available for LEDC-backed `lcd_brightness` devices; custom brightness devices are not handled. The 10.1B display is not supported.
+The example accesses the board peripherals by their Board Manager device names. It requires a landscape `display_lcd` device with an RGB565 or RGB888 framebuffer. Touch uses `lcd_touch`; USB audio uses `audio_dac` and `audio_adc`. The default Waveshare board definition configures an 800×1280 portrait panel, which this example does not support. Select a supported landscape display amendment with `-a` before building. Backlight control is available for LEDC-backed `lcd_brightness` devices; custom brightness devices are not handled.
 
 The example supports the following features:
 
@@ -15,7 +15,7 @@ The example supports the following features:
 ## Required Hardware
 
 1. ESP32-P4-WIFI6-DB-POE-ETH development board.
-2. A supported landscape MIPI-DSI display and matching Board Manager display amendment. The default 800×1280 portrait display configuration and 10.1B display are not supported by this example.
+2. A supported landscape MIPI-DSI display and matching Board Manager display amendment. The default 800×1280 portrait display configuration is not supported by this example.
 3. A speaker, if USB audio is enabled.
 
 ## Hardware Connection
@@ -39,10 +39,10 @@ Build the project, flash it to the board, and run the monitor tool to check the 
 
    ```bash
    cd examples/esp-idf/11_usb_extend_screen
-   idf.py bmgr -b esp32_p4_wifi6_db_poe_eth -a ../esp32_p4_dsi_overlay/7_dsi_touch_c
+   idf.py bmgr -b esp32_p4_wifi6_db_poe_eth -a <landscape_amendment_path>
    ```
 
-   `bmgr` selects the target automatically and generates `components/gen_bmgr_codes`. Do not run `idf.py set-target` separately. This applies the 7-DSI-TOUCH-C 1024×600 landscape display amendment. The 10.1B display is not supported.
+   `bmgr` selects the target automatically and generates `components/gen_bmgr_codes`. Do not run `idf.py set-target` separately. Replace `<landscape_amendment_path>` with the path to your landscape display amendment. The bundled `../15_hw_console/overlays/7_dsi_touch_a` configures a 720×1280 portrait panel and does not meet this example’s landscape requirement.
 
 4. Run `idf.py -p PORT flash monitor` to build, flash, and monitor the project.
 
@@ -71,7 +71,7 @@ For preparation, refer to [windows_driver](./windows_driver/README.md).
 ### Changing the Secondary Screen Resolution
 
 * The resolution and RGB565/RGB888 framebuffer format come from the selected board's `display_lcd` configuration; they are also used to build the USB vendor string, HID coordinate range, frame validation, and JPEG output buffers.
-* To use another panel, select a supported landscape panel amendment and regenerate the Board Manager configuration. The 10.1B display is not supported.
+* To use another panel, select a supported landscape panel amendment and regenerate the Board Manager configuration.
 
 **Note:** The driver currently does not support portrait-oriented screens. Please use a screen designed for landscape mode.
 

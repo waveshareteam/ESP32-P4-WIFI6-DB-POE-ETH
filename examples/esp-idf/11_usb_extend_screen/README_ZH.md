@@ -4,7 +4,7 @@
 
 USB 扩展屏示例可以将 ESP32-P4-WIFI6-DB-POE-ETH 作为一块 Windows 副屏。板级外设由 [ESP Board Manager](https://github.com/espressif/esp-board-manager) 描述和初始化。
 
-本示例按 Board Manager 设备名获取板级外设，需要提供帧缓冲格式为 RGB565 或 RGB888 的横屏 `display_lcd` 设备；触摸使用 `lcd_touch`，USB 音频使用 `audio_dac` 和 `audio_adc`。Waveshare 板卡默认配置为 800×1280 竖屏，本示例不支持该方向；编译前需要通过 `-a` 选择受支持的横屏配置。背光控制仅支持使用 LEDC 控制设备的 `lcd_brightness`，不处理 custom 类型的亮度设备。10.1B 屏幕不支持。
+本示例按 Board Manager 设备名获取板级外设，需要提供帧缓冲格式为 RGB565 或 RGB888 的横屏 `display_lcd` 设备；触摸使用 `lcd_touch`，USB 音频使用 `audio_dac` 和 `audio_adc`。Waveshare 板卡默认配置为 800×1280 竖屏，本示例不支持该方向；编译前需要通过 `-a` 选择受支持的横屏配置。背光控制仅支持使用 LEDC 控制设备的 `lcd_brightness`，不处理 custom 类型的亮度设备。
 
 支持以下功能：
 
@@ -15,7 +15,7 @@ USB 扩展屏示例可以将 ESP32-P4-WIFI6-DB-POE-ETH 作为一块 Windows 副�
 ## 所需硬件
 
 1. ESP32-P4-WIFI6-DB-POE-ETH 开发板。
-2. 受支持的横屏 MIPI-DSI 屏幕及对应的 Board Manager 显示 amendment。默认 800×1280 竖屏配置和 10.1B 屏幕不受本示例支持。
+2. 受支持的横屏 MIPI-DSI 屏幕及对应的 Board Manager 显示 amendment。默认 800×1280 竖屏配置不受本示例支持。
 3. 启用 USB 音频时需要扬声器。
 
 ## 硬件连接
@@ -42,10 +42,10 @@ USB 扩展屏示例可以将 ESP32-P4-WIFI6-DB-POE-ETH 作为一块 Windows 副�
 
    ```bash
    cd examples/esp-idf/11_usb_extend_screen
-   idf.py bmgr -b esp32_p4_wifi6_db_poe_eth -a ../esp32_p4_dsi_overlay/7_dsi_touch_c
+   idf.py bmgr -b esp32_p4_wifi6_db_poe_eth -a <landscape_amendment_path>
    ```
 
-   `bmgr` 会自动选择目标芯片，并生成 `components/gen_bmgr_codes`，不需要再单独执行 `idf.py set-target`。该命令应用 7-DSI-TOUCH-C 的 1024×600 横屏配置。10.1B 屏幕不受支持。
+   `bmgr` 会自动选择目标芯片，并生成 `components/gen_bmgr_codes`，不需要再单独执行 `idf.py set-target`。请将 `<landscape_amendment_path>` 替换为横屏配置目录的路径。仓库中的 `../15_hw_console/overlays/7_dsi_touch_a` 为 720×1280 竖屏配置，不符合本示例的横屏要求。
 
 4. 运行 `idf.py -p PORT flash monitor` 来构建、烧录并监控项目。
 
@@ -76,7 +76,7 @@ USB 扩展屏示例可以将 ESP32-P4-WIFI6-DB-POE-ETH 作为一块 Windows 副�
 ### 修改副屏分辨率
 
 * 分辨率以及 RGB565/RGB888 帧缓冲格式直接来自所选板卡的 `display_lcd` 配置，并同时用于生成 USB vendor 字符串、HID 触摸坐标范围、帧校验和 JPEG 输出缓冲区。
-* 更换屏幕时，请选择受支持的横屏 amendment 并重新生成 Board Manager 配置。10.1B 屏幕不受支持。
+* 更换屏幕时，请选择受支持的横屏 amendment 并重新生成 Board Manager 配置。
 
 Note: 目前驱动不支持竖屏的屏幕，请使用硬件上为横屏的屏幕。
 

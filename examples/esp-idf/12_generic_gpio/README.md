@@ -18,10 +18,10 @@ The display settings come from the Board Manager board definition. The default G
 For a different panel, replace the `idf.py bmgr` command below with the matching display amendment, for example:
 
 ```bash
-idf.py bmgr -b esp32_p4_wifi6_db_poe_eth -a ../esp32_p4_dsi_overlay/7_dsi_touch_c
+idf.py bmgr -b esp32_p4_wifi6_db_poe_eth -a ../15_hw_console/overlays/7_dsi_touch_a
 ```
 
-Available amendments are `5_dsi_touch_a`, `7_dsi_touch_c`, `8_dsi_touch_a`, `10_1_dsi_touch_a`.
+The default panel is 10.1-DSI-TOUCH-A. This repository includes `7_dsi_touch_a`. Supply `5_dsi_touch_a` or `8_dsi_touch_a` separately if needed.
 
 ```bash
 idf.py set-target esp32p4
