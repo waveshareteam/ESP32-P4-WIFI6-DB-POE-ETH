@@ -14,7 +14,7 @@
     <a href="examples/arduino/examples/">🔧 Arduino</a> ·
     <a href="https://docs.waveshare.com/ESP32-P4-WIFI6-DB-POE-ETH/">📖 Documentation</a>
   </p>
-  <p><img src="docs/images/esp32-p4-wifi6-db-poe-eth.jpg" alt="ESP32-P4-WIFI6-DB-POE-ETH development board" width="500"></p>
+  <p><img src="docs/images/esp32-p4-wifi6-db-poe-eth.webp" alt="ESP32-P4-WIFI6-DB-POE-ETH development board" width="500"></p>
 </div>
 
 ---
